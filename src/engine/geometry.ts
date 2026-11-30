@@ -160,6 +160,45 @@ export function segmentsIntersect(a1: Point, a2: Point, b1: Point, b2: Point): b
   return ccw(a1, b1, b2) !== ccw(a2, b1, b2) && ccw(a1, a2, b1) !== ccw(a1, a2, b2);
 }
 
+export function getShapePolygonVertices(el: ShapeElement): Point[] | null {
+  if (el.type === 'diamond') {
+    const cx = el.x + el.width / 2;
+    const cy = el.y + el.height / 2;
+    return [
+      { x: cx, y: el.y },
+      { x: el.x + el.width, y: cy },
+      { x: cx, y: el.y + el.height },
+      { x: el.x, y: cy },
+    ];
+  }
+  if (el.type === 'triangle') {
+    const cx = el.x + el.width / 2;
+    return [
+      { x: cx, y: el.y },
+      { x: el.x + el.width, y: el.y + el.height },
+      { x: el.x, y: el.y + el.height },
+    ];
+  }
+  return null;
+}
+
+export function pointInPolygon(point: Point, polygon: Point[]): boolean {
+  if (polygon.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const xi = polygon[i].x;
+    const yi = polygon[i].y;
+    const xj = polygon[j].x;
+    const yj = polygon[j].y;
+
+    const intersect =
+      yi > point.y !== yj > point.y &&
+      point.x < ((xj - xi) * (point.y - yi)) / (yj - yi || 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
 export function isPointInElement(point: Point, element: BoardElement, tolerance = 8): boolean {
   const bounds = getElementBounds(element);
   if (
@@ -205,6 +244,20 @@ export function isPointInElement(point: Point, element: BoardElement, tolerance 
     return nx * nx + ny * ny <= 1;
   }
 
+  if (element.type === 'diamond' || element.type === 'triangle') {
+    const poly = getShapePolygonVertices(element);
+    if (poly) {
+      if (pointInPolygon(point, poly)) return true;
+      const edgeTol = Math.max(element.strokeWidth / 2 + 4, tolerance);
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % poly.length];
+        if (distanceToSegment(point, a, b) <= edgeTol) return true;
+      }
+      return false;
+    }
+  }
+
   return true;
 }
 
@@ -232,6 +285,18 @@ export function doesSegmentHitElement(a: Point, b: Point, element: BoardElement,
     return segmentsIntersect(a, b, start, end);
   }
 
+  if (element.type === 'diamond' || element.type === 'triangle') {
+    const poly = getShapePolygonVertices(element);
+    if (poly) {
+      for (let i = 0; i < poly.length; i++) {
+        if (segmentsIntersect(a, b, poly[i], poly[(i + 1) % poly.length])) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+
   const bounds = getElementBounds(element);
   const topLeft = { x: bounds.minX, y: bounds.minY };
   const topRight = { x: bounds.maxX, y: bounds.minY };
@@ -254,6 +319,77 @@ export function doesRectIntersectElement(rect: Rect, element: BoardElement): boo
 
   const b = getElementBounds(element);
   return !(b.maxX < rMinX || b.minX > rMaxX || b.maxY < rMinY || b.minY > rMaxY);
+}
+
+/**
+ * Checks whether a freehand lasso polygon meaningfully encloses or selects an element.
+ * Designed so circling handwriting lines selects only the circled strokes without
+ * accidentally grabbing neighboring rows.
+ */
+export function doesPolygonIntersectElement(polygon: Point[], element: BoardElement): boolean {
+  if (polygon.length < 3) return false;
+
+  let pMinX = Infinity;
+  let pMinY = Infinity;
+  let pMaxX = -Infinity;
+  let pMaxY = -Infinity;
+  for (const pt of polygon) {
+    if (pt.x < pMinX) pMinX = pt.x;
+    if (pt.y < pMinY) pMinY = pt.y;
+    if (pt.x > pMaxX) pMaxX = pt.x;
+    if (pt.y > pMaxY) pMaxY = pt.y;
+  }
+
+  const b = getElementBounds(element);
+  if (b.maxX < pMinX || b.minX > pMaxX || b.maxY < pMinY || b.minY > pMaxY) {
+    return false;
+  }
+
+  if (element.type === 'stroke' || element.type === 'highlighter') {
+    const pts = element.points;
+    if (pts.length === 0) return false;
+    let insideCount = 0;
+    const step = pts.length > 48 ? Math.ceil(pts.length / 48) : 1;
+    let sampled = 0;
+    for (let i = 0; i < pts.length; i += step) {
+      sampled += 1;
+      if (pointInPolygon({ x: pts[i][0], y: pts[i][1] }, polygon)) {
+        insideCount += 1;
+      }
+    }
+    if (insideCount > 0 && (sampled <= 4 || insideCount / sampled >= 0.22)) {
+      return true;
+    }
+    const center = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+    return pointInPolygon(center, polygon);
+  }
+
+  if (element.type === 'arrow' || element.type === 'line') {
+    const { start, end } = getArrowEndpoints(element);
+    const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+    if (pointInPolygon(start, polygon) || pointInPolygon(end, polygon) || pointInPolygon(mid, polygon)) {
+      return true;
+    }
+    for (let i = 0; i < polygon.length; i++) {
+      if (segmentsIntersect(start, end, polygon[i], polygon[(i + 1) % polygon.length])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  const center = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+  if (pointInPolygon(center, polygon)) return true;
+
+  const corners: Point[] = [
+    { x: b.minX, y: b.minY },
+    { x: b.maxX, y: b.minY },
+    { x: b.maxX, y: b.maxY },
+    { x: b.minX, y: b.maxY },
+  ];
+  if (corners.some((c) => pointInPolygon(c, polygon))) return true;
+
+  return polygon.some((pt) => isPointInElement(pt, element, 2));
 }
 
 export function translateElement(element: BoardElement, dx: number, dy: number): BoardElement {
@@ -388,14 +524,19 @@ export function resizeElementToRect(element: BoardElement, initialRect: Rect, ne
 export function constrainShapeEndPoint(
   start: Point,
   current: Point,
-  shapeType: 'rectangle' | 'ellipse' | 'arrow' | 'line',
+  shapeType: 'rectangle' | 'ellipse' | 'diamond' | 'triangle' | 'arrow' | 'line',
   shiftKey: boolean
 ): Point {
   if (!shiftKey) return current;
   const dx = current.x - start.x;
   const dy = current.y - start.y;
 
-  if (shapeType === 'rectangle' || shapeType === 'ellipse') {
+  if (
+    shapeType === 'rectangle' ||
+    shapeType === 'ellipse' ||
+    shapeType === 'diamond' ||
+    shapeType === 'triangle'
+  ) {
     const size = Math.max(Math.abs(dx), Math.abs(dy));
     return {
       x: start.x + Math.sign(dx || 1) * size,

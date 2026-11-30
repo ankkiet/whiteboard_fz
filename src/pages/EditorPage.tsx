@@ -32,9 +32,6 @@ const DocumentPreviewModal = lazy(() =>
     default: m.DocumentPreviewModal,
   }))
 );
-const PresentMode = lazy(() =>
-  import('../components/present/PresentMode').then((m) => ({ default: m.PresentMode }))
-);
 
 interface EditorPageProps {
   drive: GoogleDriveWorkspaceState;
@@ -59,7 +56,6 @@ export const EditorPage: React.FC<EditorPageProps> = ({
 
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isDriveOpen, setIsDriveOpen] = useState(false);
-  const [isPresentOpen, setIsPresentOpen] = useState(false);
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [isMathPanelOpen, setIsMathPanelOpen] = useState(true);
   const [pendingDoc, setPendingDoc] = useState<PendingDocumentImport | null>(null);
@@ -85,7 +81,6 @@ export const EditorPage: React.FC<EditorPageProps> = ({
   const handleReturnHomeClick = useCallback(() => {
     setIsExportOpen(false);
     setIsDriveOpen(false);
-    setIsPresentOpen(false);
     setIsFocusMode(false);
     setPendingDoc(null);
     onReturnHome();
@@ -188,7 +183,6 @@ export const EditorPage: React.FC<EditorPageProps> = ({
           onHomeClick={handleReturnHomeClick}
           onExportClick={() => setIsExportOpen(true)}
           onDriveClick={() => setIsDriveOpen(true)}
-          onPresentClick={() => setIsPresentOpen(true)}
           onToggleFocusMode={handleToggleFocusMode}
           onTriggerImageUpload={handleTriggerFileUpload}
           isDriveConnected={!drive.needsAuth && Boolean(drive.user)}
@@ -205,9 +199,9 @@ export const EditorPage: React.FC<EditorPageProps> = ({
           onClick={handleToggleFocusMode}
           title={t('Thoát chế độ tập trung (F)', 'Exit focus mode (F)')}
           aria-label={t('Thoát chế độ tập trung (F)', 'Exit focus mode (F)')}
-          className="absolute top-4 right-4 z-30 flex items-center gap-2 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-800 shadow-sm dark:shadow-none transition-colors duration-150 whitespace-nowrap cursor-pointer"
+          className="absolute top-3 right-3 z-30 h-8 flex items-center gap-2 px-3 rounded-lg bg-white dark:bg-[#19191b] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] text-xs font-medium text-slate-700 dark:text-slate-200 border border-black/[0.08] dark:border-white/[0.1] shadow-[0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-none transition-colors duration-150 whitespace-nowrap cursor-pointer"
         >
-          <Minimize2 className="w-4 h-4 text-slate-500 dark:text-slate-400" strokeWidth={1.75} />
+          <Minimize2 className="w-4 h-4 text-slate-500 dark:text-slate-400" strokeWidth={1.5} />
           <span>{t('Thoát tập trung', 'Exit focus')}</span>
           <kbd className="kbd-keycap">F</kbd>
         </button>
@@ -222,7 +216,7 @@ export const EditorPage: React.FC<EditorPageProps> = ({
       {/* Contextual Selection Inspector */}
       <ContextualToolbar />
 
-      {/* Modals, Document Viewer & Presentation */}
+      {/* Modals & Document Viewer */}
       {isExportOpen && (
         <Suspense fallback={null}>
           <ExportModal
@@ -246,11 +240,6 @@ export const EditorPage: React.FC<EditorPageProps> = ({
       {previewFileCardId && (
         <Suspense fallback={null}>
           <DocumentPreviewModal />
-        </Suspense>
-      )}
-      {isPresentOpen && (
-        <Suspense fallback={null}>
-          <PresentMode isOpen onClose={() => setIsPresentOpen(false)} />
         </Suspense>
       )}
     </>

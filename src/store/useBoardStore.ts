@@ -1,5 +1,10 @@
 import { create } from 'zustand';
 import { normalizeNotebookPaperSize } from '../engine/notebookEngine';
+import {
+  normalizePaperBackground,
+  readSavedPaperBackground,
+  savePaperBackgroundPreference,
+} from '../engine/renderBackground';
 import { getBoardTemplate, isDefaultBoardTitle } from '../engine/boardTemplates';
 import { getAppLanguage, setAppLanguageState, tr } from '../i18n';
 import { BoardState, uid } from './boardStoreTypes';
@@ -13,15 +18,25 @@ export const useBoardStore = create<BoardState>()((set, get, api) => ({
   // Core board metadata, tools, camera, theme & toasts
   title: tr('Bảng trắng mới', 'Untitled board'),
   currentTool: 'pen',
+  lastShapeTool: 'line',
   penStyle: 'ballpoint',
   penOnlyMode: false,
+  autoShapeEnabled: true,
   color: '#1e293b',
   highlighterColor: '#fde047',
   fillColor: 'transparent',
   strokeWidth: 4,
+  strokeStyle: 'solid',
+  arrowEndStyle: 'single',
+  strokeOpacity: 1,
   fontSize: 18,
+  textBold: false,
+  textItalic: false,
+  textAlign: 'left',
+  textFontFamily: 'sans',
   stickyColor: '#fef08a',
   eraserMode: 'stroke',
+  eraserFilter: 'all',
   eraserSize: 24,
   camera: { x: 0, y: 0, zoom: 1 },
   theme: 'light',
@@ -29,6 +44,7 @@ export const useBoardStore = create<BoardState>()((set, get, api) => ({
   language: getAppLanguage(),
   boardType: 'basic',
   boardPattern: 'grid',
+  paperBackground: readSavedPaperBackground(),
   notebookPaperSize: 'a4',
   toasts: [],
 
@@ -38,22 +54,43 @@ export const useBoardStore = create<BoardState>()((set, get, api) => ({
   },
 
   setCurrentTool: (currentTool) =>
-    set((state) => ({
-      currentTool,
-      editingElementId: null,
-      editingGroupId: currentTool === 'select' ? state.editingGroupId : null,
-      selectedIds: currentTool === 'select' ? state.selectedIds : [],
-    })),
+    set((state) => {
+      const isSelectionTool = currentTool === 'select' || currentTool === 'lasso';
+      const isShape =
+        currentTool === 'line' ||
+        currentTool === 'arrow' ||
+        currentTool === 'rectangle' ||
+        currentTool === 'ellipse' ||
+        currentTool === 'diamond' ||
+        currentTool === 'triangle';
+      return {
+        currentTool,
+        lastShapeTool: isShape ? currentTool : state.lastShapeTool,
+        editingElementId: null,
+        editingGroupId: isSelectionTool ? state.editingGroupId : null,
+        selectedIds: isSelectionTool ? state.selectedIds : [],
+      };
+    }),
 
   setPenStyle: (penStyle) => set({ penStyle }),
   setPenOnlyMode: (penOnlyMode) => set({ penOnlyMode }),
+  setAutoShapeEnabled: (autoShapeEnabled) => set({ autoShapeEnabled }),
   setColor: (color) => set({ color }),
   setHighlighterColor: (highlighterColor) => set({ highlighterColor }),
   setFillColor: (fillColor) => set({ fillColor }),
   setStrokeWidth: (strokeWidth) => set({ strokeWidth }),
+  setStrokeStyle: (strokeStyle) => set({ strokeStyle }),
+  setArrowEndStyle: (arrowEndStyle) => set({ arrowEndStyle }),
+  setStrokeOpacity: (strokeOpacity) =>
+    set({ strokeOpacity: Math.max(0.2, Math.min(1, strokeOpacity)) }),
   setFontSize: (fontSize) => set({ fontSize }),
+  setTextBold: (textBold) => set({ textBold }),
+  setTextItalic: (textItalic) => set({ textItalic }),
+  setTextAlign: (textAlign) => set({ textAlign }),
+  setTextFontFamily: (textFontFamily) => set({ textFontFamily }),
   setStickyColor: (stickyColor) => set({ stickyColor }),
   setEraserMode: (eraserMode) => set({ eraserMode }),
+  setEraserFilter: (eraserFilter) => set({ eraserFilter }),
   setEraserSize: (eraserSize) => set({ eraserSize }),
 
   setCamera: (cameraOrUpdater) =>
@@ -95,6 +132,12 @@ export const useBoardStore = create<BoardState>()((set, get, api) => ({
   setBoardPattern: (boardPattern) => {
     set({ boardPattern, hasUserEditedCurrentBoard: true });
     get().scheduleSave();
+  },
+
+  setPaperBackground: (paperBackground) => {
+    const safePaper = normalizePaperBackground(paperBackground);
+    savePaperBackgroundPreference(safePaper);
+    set({ paperBackground: safePaper });
   },
 
   setNotebookPaperSize: (notebookPaperSize) => {

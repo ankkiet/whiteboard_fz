@@ -1,17 +1,23 @@
 import { LocalBoardMeta } from '../services/localBoardLibrary';
 import { AppLanguage } from '../i18n';
 import {
+  ArrowEndStyle,
   BoardElement,
   BoardPattern,
   BoardType,
   Camera,
+  EraserFilter,
   EraserMode,
   FileCardElement,
   FileCategory,
   ImageElement,
   MathGradeMode,
   NotebookPaperSize,
+  PaperBackgroundId,
   PenStyle,
+  StrokeLineStyle,
+  TextAlign,
+  TextFontFamily,
   ToastMessage,
   ToolType,
 } from '../types/board';
@@ -130,15 +136,25 @@ export interface BoardState {
   editingElementId: string | null;
   previewFileCardId: string | null;
   currentTool: ToolType;
+  lastShapeTool: 'line' | 'arrow' | 'rectangle' | 'ellipse' | 'diamond' | 'triangle';
   penStyle: PenStyle;
   penOnlyMode: boolean;
+  autoShapeEnabled: boolean;
   color: string;
   highlighterColor: string;
   fillColor: string;
   strokeWidth: number;
+  strokeStyle: StrokeLineStyle;
+  arrowEndStyle: ArrowEndStyle;
+  strokeOpacity: number;
   fontSize: number;
+  textBold: boolean;
+  textItalic: boolean;
+  textAlign: TextAlign;
+  textFontFamily: TextFontFamily;
   stickyColor: string;
   eraserMode: EraserMode;
+  eraserFilter: EraserFilter;
   eraserSize: number;
   camera: Camera;
   theme: 'light' | 'dark';
@@ -146,6 +162,7 @@ export interface BoardState {
   language: AppLanguage;
   boardType: BoardType;
   boardPattern: BoardPattern;
+  paperBackground: PaperBackgroundId;
   notebookPaperSize: NotebookPaperSize;
   mathGradeMode: MathGradeMode;
   virtualTools: VirtualGeometryToolsState;
@@ -177,19 +194,29 @@ export interface BoardState {
   setCurrentTool: (tool: ToolType) => void;
   setPenStyle: (penStyle: PenStyle) => void;
   setPenOnlyMode: (penOnlyMode: boolean) => void;
+  setAutoShapeEnabled: (enabled: boolean) => void;
   setColor: (color: string) => void;
   setHighlighterColor: (color: string) => void;
   setFillColor: (fillColor: string) => void;
   setStrokeWidth: (width: number) => void;
+  setStrokeStyle: (style: StrokeLineStyle) => void;
+  setArrowEndStyle: (style: ArrowEndStyle) => void;
+  setStrokeOpacity: (opacity: number) => void;
   setFontSize: (size: number) => void;
+  setTextBold: (bold: boolean) => void;
+  setTextItalic: (italic: boolean) => void;
+  setTextAlign: (align: TextAlign) => void;
+  setTextFontFamily: (family: TextFontFamily) => void;
   setStickyColor: (color: string) => void;
   setEraserMode: (mode: EraserMode) => void;
+  setEraserFilter: (filter: EraserFilter) => void;
   setEraserSize: (size: number) => void;
   setCamera: (camera: Camera | ((prev: Camera) => Camera)) => void;
   setTheme: (theme: 'light' | 'dark') => void;
   setLanguage: (language: AppLanguage) => void;
   setBoardType: (boardType: BoardType) => void;
   setBoardPattern: (pattern: BoardPattern) => void;
+  setPaperBackground: (paperBackground: PaperBackgroundId) => void;
   setNotebookPaperSize: (size: NotebookPaperSize) => void;
   setMathGradeMode: (mode: MathGradeMode) => void;
   toggleVirtualTool: (tool: keyof VirtualGeometryToolsState) => void;

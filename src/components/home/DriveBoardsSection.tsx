@@ -13,6 +13,8 @@ import {
 } from '../../services/googleDriveUtils';
 import { getWebPortalOrigin } from '../../services/authBridge';
 import { useI18n } from '../../i18n/useI18n';
+import { useBoardStore } from '../../store/useBoardStore';
+import { getPaperBackgroundOption } from '../../engine/renderBackground';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { DeleteBoardConfirmModal, RenameBoardModal } from './BoardActionModals';
 import {
@@ -50,6 +52,8 @@ const BoardThumbnail: React.FC<{ file: DriveWhiteboardFile; isBoard: boolean }> 
   isBoard,
 }) => {
   const { t } = useI18n();
+  const paperBackground = useBoardStore((s) => s.paperBackground);
+  const isDarkMode = useBoardStore((s) => s.isDarkMode);
   const [imgFailed, setImgFailed] = useState(false);
 
   if (!isBoard && file.thumbnailLink && !imgFailed) {
@@ -65,7 +69,12 @@ const BoardThumbnail: React.FC<{ file: DriveWhiteboardFile; isBoard: boolean }> 
   }
 
   return (
-    <div className="w-full h-full relative overflow-hidden flex items-center justify-center bg-slate-50 dark:bg-slate-950/70">
+    <div
+      style={
+        !isDarkMode ? { backgroundColor: getPaperBackgroundOption(paperBackground).hex } : undefined
+      }
+      className="w-full h-full relative overflow-hidden flex items-center justify-center bg-white dark:bg-slate-950/70"
+    >
       <svg
         viewBox="0 0 240 120"
         className="w-full h-full text-slate-300 dark:text-slate-700"

@@ -39,6 +39,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const isDarkMode = useBoardStore((s) => s.isDarkMode);
   const boardPattern = useBoardStore((s) => s.boardPattern);
   const boardType = useBoardStore((s) => s.boardType);
+  const paperBackground = useBoardStore((s) => s.paperBackground);
   const notebookPaperSize = useBoardStore((s) => s.notebookPaperSize);
   const importBoardData = useBoardStore((s) => s.importBoardData);
   const addToast = useBoardStore((s) => s.addToast);
@@ -114,6 +115,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         isDarkMode,
         boardPattern,
         boardType,
+        paperBackground,
         notebookPaperSize,
         includeBackground,
         includePattern: includeBackground && includePattern,
@@ -155,6 +157,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         isDarkMode,
         boardPattern,
         boardType,
+        paperBackground,
         notebookPaperSize,
         includeBackground,
         includePattern: includeBackground && includePattern,

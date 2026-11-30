@@ -179,17 +179,22 @@ export function useCanvasKeyboard({
 
       const shortcutMap: Record<string, () => void> = {
         v: () => store.setCurrentTool('select'),
+        q: () => store.setCurrentTool('lasso'),
         h: () => store.setCurrentTool('hand'),
         p: () => store.setCurrentTool('pen'),
         m: () => store.setCurrentTool('highlighter'),
         e: () => store.setCurrentTool('eraser'),
+        n: () => store.setCurrentTool('line'),
         r: () => store.setCurrentTool('rectangle'),
         o: () => store.setCurrentTool('ellipse'),
+        d: () => store.setCurrentTool('diamond'),
+        g: () => store.setCurrentTool('triangle'),
         a: () => store.setCurrentTool('arrow'),
         t: () => store.setCurrentTool('text'),
         s: () => store.setCurrentTool('sticky'),
         i: () => onTriggerImageUpload(),
         l: () => store.setCurrentTool('laser'),
+        c: () => store.setCurrentTool('eyedropper'),
       };
       if (shortcutMap[key]) {
         shortcutMap[key]();

@@ -64,7 +64,7 @@ export const createMathToolsSlice: StateCreator<BoardState, [], [], MathToolsSli
     const safeRect = getSafeMathViewport({
       viewW,
       viewH,
-      isMathPanelOpen: true,
+      isMathPanelOpen: get().boardType === 'math',
       isMathPanelCollapsed,
       isCalculatorOpen,
       isCalculatorMinimized,
@@ -103,7 +103,7 @@ export const createMathToolsSlice: StateCreator<BoardState, [], [], MathToolsSli
     const safeRect = getSafeMathViewport({
       viewW,
       viewH,
-      isMathPanelOpen: true,
+      isMathPanelOpen: get().boardType === 'math',
       isMathPanelCollapsed,
       isCalculatorOpen,
       isCalculatorMinimized,

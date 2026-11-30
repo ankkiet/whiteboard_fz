@@ -13,6 +13,8 @@ import {
   constrainShapeEndPoint,
   computeFitCamera,
   doesRectIntersectElement,
+  doesPolygonIntersectElement,
+  pointInPolygon,
 } from './geometry';
 import { Camera, ShapeElement, StrokeElement } from '../types/board';
 
@@ -203,4 +205,81 @@ test('resizeElementToRect scales grouped shapes proportionally without collapsin
   assert.equal(scaledRight.x, 500);
   assert.equal(scaledRight.width, 200);
   assert.equal(scaledRight.height, 150);
+});
+
+test('diamond and triangle hit testing respects polygon geometry instead of full bounding corners', () => {
+  const diamond: ShapeElement = {
+    id: 'd1',
+    type: 'diamond',
+    x: 100,
+    y: 100,
+    width: 100,
+    height: 100,
+    color: '#1d5fbf',
+    strokeWidth: 4,
+    zIndex: 1,
+  };
+  assert.equal(isPointInElement({ x: 150, y: 150 }, diamond), true);
+  assert.equal(isPointInElement({ x: 104, y: 104 }, diamond), false);
+
+  const triangle: ShapeElement = {
+    id: 't1',
+    type: 'triangle',
+    x: 300,
+    y: 100,
+    width: 100,
+    height: 100,
+    color: '#1d5fbf',
+    strokeWidth: 4,
+    zIndex: 2,
+  };
+  assert.equal(isPointInElement({ x: 350, y: 160 }, triangle), true);
+  assert.equal(isPointInElement({ x: 304, y: 104 }, triangle), false);
+});
+
+test('lasso polygon selects enclosed strokes while ignoring adjacent strokes outside the loop', () => {
+  const lasso = [
+    { x: 90, y: 90 },
+    { x: 210, y: 90 },
+    { x: 210, y: 160 },
+    { x: 90, y: 160 },
+  ];
+  assert.equal(pointInPolygon({ x: 150, y: 120 }, lasso), true);
+  assert.equal(pointInPolygon({ x: 150, y: 200 }, lasso), false);
+
+  const topLineStroke: StrokeElement = {
+    id: 'st_top',
+    type: 'stroke',
+    x: 100,
+    y: 110,
+    width: 100,
+    height: 20,
+    points: [
+      [100, 120, 0.5],
+      [150, 125, 0.5],
+      [200, 120, 0.5],
+    ],
+    color: '#1e293b',
+    strokeWidth: 3,
+    zIndex: 1,
+  };
+  const bottomLineStroke: StrokeElement = {
+    id: 'st_bot',
+    type: 'stroke',
+    x: 100,
+    y: 190,
+    width: 100,
+    height: 20,
+    points: [
+      [100, 200, 0.5],
+      [150, 205, 0.5],
+      [200, 200, 0.5],
+    ],
+    color: '#1e293b',
+    strokeWidth: 3,
+    zIndex: 2,
+  };
+
+  assert.equal(doesPolygonIntersectElement(lasso, topLineStroke), true);
+  assert.equal(doesPolygonIntersectElement(lasso, bottomLineStroke), false);
 });

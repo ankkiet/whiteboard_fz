@@ -1,5 +1,7 @@
 import React from 'react';
 import { BoardType } from '../../types/board';
+import { useBoardStore } from '../../store/useBoardStore';
+import { getPaperBackgroundOption } from '../../engine/renderBackground';
 
 interface BoardTemplatePreviewProps {
   type: BoardType;
@@ -10,10 +12,20 @@ export const BoardTemplatePreview: React.FC<BoardTemplatePreviewProps> = ({
   type,
   className = 'w-full h-24',
 }) => {
+  const paperBackground = useBoardStore((s) => s.paperBackground);
+  const isDarkMode = useBoardStore((s) => s.isDarkMode);
+  const paperStyle = !isDarkMode
+    ? { backgroundColor: getPaperBackgroundOption(paperBackground).hex }
+    : undefined;
+  const sheetFillStyle = !isDarkMode
+    ? { fill: getPaperBackgroundOption(paperBackground).hex }
+    : undefined;
+
   if (type === 'math') {
     return (
       <div
-        className={`${className} relative overflow-hidden bg-slate-50 dark:bg-slate-950/80 flex items-center justify-center`}
+        style={paperStyle}
+        className={`${className} relative overflow-hidden bg-white dark:bg-slate-950/80 flex items-center justify-center`}
       >
         <svg viewBox="0 0 220 110" className="w-full h-full" fill="none" aria-hidden="true">
           {/* Clean math grid paper */}
@@ -90,6 +102,7 @@ export const BoardTemplatePreview: React.FC<BoardTemplatePreviewProps> = ({
             width="164"
             height="98"
             rx="3"
+            style={sheetFillStyle}
             className="fill-white dark:fill-slate-900 stroke-slate-300/80 dark:stroke-slate-800"
             strokeWidth="0.8"
           />
@@ -210,7 +223,8 @@ export const BoardTemplatePreview: React.FC<BoardTemplatePreviewProps> = ({
   if (type === 'mindmap') {
     return (
       <div
-        className={`${className} relative overflow-hidden bg-slate-50 dark:bg-slate-950/80 flex items-center justify-center`}
+        style={paperStyle}
+        className={`${className} relative overflow-hidden bg-white dark:bg-slate-950/80 flex items-center justify-center`}
       >
         <svg viewBox="0 0 220 110" className="w-full h-full" fill="none" aria-hidden="true">
           <defs>
@@ -293,7 +307,8 @@ export const BoardTemplatePreview: React.FC<BoardTemplatePreviewProps> = ({
   // basic
   return (
     <div
-      className={`${className} relative overflow-hidden bg-slate-50 dark:bg-slate-950/80 flex items-center justify-center`}
+      style={paperStyle}
+      className={`${className} relative overflow-hidden bg-white dark:bg-slate-950/80 flex items-center justify-center`}
     >
       <svg viewBox="0 0 220 110" className="w-full h-full" fill="none" aria-hidden="true">
         <g className="stroke-slate-200/75 dark:stroke-slate-800/75" strokeWidth="0.75">

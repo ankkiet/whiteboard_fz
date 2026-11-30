@@ -4,6 +4,8 @@ import {
   BoardType,
   Camera,
   NotebookPaperSize,
+  PaperBackgroundId,
+  PaperBackgroundOption,
 } from '../types/board';
 import { MATH_UNIT_PX } from './mathUtils';
 import {
@@ -11,9 +13,100 @@ import {
   getNotebookConfig,
   normalizeNotebookPaperStyle,
 } from './notebookEngine';
-import { tr } from '../i18n';
+import { AppLanguage, getAppLanguage, tr } from '../i18n';
 
 export const ADAPTIVE_INK = '#1e293b';
+
+export const PAPER_BACKGROUND_STORAGE_KEY = 'fzink_paper_background';
+export const DEFAULT_PAPER_BACKGROUND: PaperBackgroundId = 'white';
+
+const PAPER_BACKGROUND_DEFS: ReadonlyArray<{
+  id: PaperBackgroundId;
+  hex: string;
+  label: { vi: string; en: string };
+}> = [
+  {
+    id: 'white',
+    hex: '#ffffff',
+    label: { vi: 'Trắng tinh', en: 'Pure white' },
+  },
+  {
+    id: 'ivory',
+    hex: '#f8f4e8',
+    label: { vi: 'Trắng ngà', en: 'Ivory' },
+  },
+  {
+    id: 'cream',
+    hex: '#fbf0d9',
+    label: { vi: 'Vàng kem', en: 'Warm cream' },
+  },
+  {
+    id: 'mint',
+    hex: '#edf6ef',
+    label: { vi: 'Xanh dịu', en: 'Soft mint' },
+  },
+  {
+    id: 'sky',
+    hex: '#eef4fc',
+    label: { vi: 'Xanh nhạt', en: 'Soft blue' },
+  },
+];
+
+export function normalizePaperBackground(raw: unknown): PaperBackgroundId {
+  if (
+    raw === 'white' ||
+    raw === 'ivory' ||
+    raw === 'cream' ||
+    raw === 'mint' ||
+    raw === 'sky'
+  ) {
+    return raw;
+  }
+  return DEFAULT_PAPER_BACKGROUND;
+}
+
+export function getPaperBackgroundOptions(
+  lang: AppLanguage = getAppLanguage()
+): PaperBackgroundOption[] {
+  return PAPER_BACKGROUND_DEFS.map((item) => ({
+    id: item.id,
+    label: item.label[lang],
+    hex: item.hex,
+  }));
+}
+
+export function getPaperBackgroundOption(
+  id?: PaperBackgroundId | unknown,
+  lang: AppLanguage = getAppLanguage()
+): PaperBackgroundOption {
+  const safeId = normalizePaperBackground(id);
+  const found =
+    PAPER_BACKGROUND_DEFS.find((item) => item.id === safeId) ?? PAPER_BACKGROUND_DEFS[0];
+  return {
+    id: found.id,
+    label: found.label[lang],
+    hex: found.hex,
+  };
+}
+
+export function readSavedPaperBackground(): PaperBackgroundId {
+  if (typeof window === 'undefined') return DEFAULT_PAPER_BACKGROUND;
+  try {
+    return normalizePaperBackground(window.localStorage.getItem(PAPER_BACKGROUND_STORAGE_KEY));
+  } catch {
+    return DEFAULT_PAPER_BACKGROUND;
+  }
+}
+
+export function savePaperBackgroundPreference(id: PaperBackgroundId): void {
+  const safeId = normalizePaperBackground(id);
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PAPER_BACKGROUND_STORAGE_KEY, safeId);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function resolveColor(color: string, isDarkMode: boolean): string {
   if (
@@ -30,11 +123,18 @@ export function resolveColor(color: string, isDarkMode: boolean): string {
   return color;
 }
 
-export function getCanvasBackgroundColor(isDarkMode: boolean, boardType?: BoardType): string {
+export function getCanvasBackgroundColor(
+  isDarkMode: boolean,
+  boardType?: BoardType,
+  paperBackground: PaperBackgroundId = DEFAULT_PAPER_BACKGROUND
+): string {
   if (boardType === 'notebook') {
     return isDarkMode ? '#0f0f10' : '#f1f1f3';
   }
-  return isDarkMode ? '#141415' : '#fafafa';
+  if (isDarkMode) {
+    return '#141415';
+  }
+  return getPaperBackgroundOption(paperBackground).hex;
 }
 
 export function drawRoundedRectPath(
@@ -363,11 +463,13 @@ export function drawNotebookLayout(
   elements: BoardElement[],
   paperSize: NotebookPaperSize = 'a4',
   notebookTitle?: string,
-  paperPattern: BoardPattern = 'lined'
+  paperPattern: BoardPattern = 'lined',
+  paperBackground: PaperBackgroundId = DEFAULT_PAPER_BACKGROUND
 ) {
   const config = getNotebookConfig(paperSize);
   const paperStyle = normalizeNotebookPaperStyle(paperPattern);
   const totalPages = computeTotalNotebookPages(elements, camera, viewportHeight, config);
+  const sheetColor = isDarkMode ? '#1e293b' : getPaperBackgroundOption(paperBackground).hex;
 
   const safeZoom = Math.max(0.1, camera.zoom);
   const worldTop = -camera.y / safeZoom;
@@ -393,7 +495,7 @@ export function drawNotebookLayout(
       ctx.fillRect(2, pageY + 2, config.width + 4, config.height + 4);
     }
 
-    ctx.fillStyle = isDarkMode ? '#1e293b' : '#ffffff';
+    ctx.fillStyle = sheetColor;
     ctx.fillRect(0, pageY, config.width, config.height);
 
     ctx.strokeStyle = isDarkMode ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';

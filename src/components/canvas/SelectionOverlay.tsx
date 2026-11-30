@@ -218,13 +218,13 @@ export const SelectionOverlay: React.FC = () => {
               <div
                 data-testid="arrow-handle-start"
                 onPointerDown={(e) => startArrowEndpointDrag('start', singleElement, e)}
-                className="pointer-events-auto absolute w-3.5 h-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 border-indigo-600 shadow-sm cursor-grab active:cursor-grabbing"
+                className="pointer-events-auto absolute w-3.5 h-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 border-[#1d5fbf] shadow-xs cursor-grab active:cursor-grabbing"
                 style={{ left: sX, top: sY }}
               />
               <div
                 data-testid="arrow-handle-end"
                 onPointerDown={(e) => startArrowEndpointDrag('end', singleElement, e)}
-                className="pointer-events-auto absolute w-3.5 h-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 border-indigo-600 shadow-sm cursor-grab active:cursor-grabbing"
+                className="pointer-events-auto absolute w-3.5 h-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 border-[#1d5fbf] shadow-xs cursor-grab active:cursor-grabbing"
                 style={{ left: eX, top: eY }}
               />
             </>
@@ -236,7 +236,7 @@ export const SelectionOverlay: React.FC = () => {
       {editingGroupRect && (
         <div
           data-testid="editing-group-frame"
-          className="absolute border border-dashed border-indigo-400/80 dark:border-indigo-400/70 rounded-lg bg-indigo-500/[0.02]"
+          className="absolute border border-dashed border-[#1d5fbf]/75 dark:border-[#669df6]/70 rounded-lg bg-[#1d5fbf]/[0.02]"
           style={{
             left: editingGroupRect.x * camera.zoom + camera.x - 6,
             top: editingGroupRect.y * camera.zoom + camera.y - 6,
@@ -245,7 +245,7 @@ export const SelectionOverlay: React.FC = () => {
           }}
         >
           <div className="absolute -top-6 left-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800/90 dark:bg-slate-200/90 text-white dark:text-slate-900 text-[10px] font-medium whitespace-nowrap shadow-xs">
-            <Group className="w-3 h-3" />
+            <Group className="w-3 h-3" strokeWidth={1.5} />
             <span>{t('Đang sửa trong nhóm · Esc để thoát', 'Editing inside group · Esc to exit')}</span>
           </div>
         </div>
@@ -259,7 +259,7 @@ export const SelectionOverlay: React.FC = () => {
             return (
               <div
                 key={`member-${member.id}`}
-                className="absolute border border-dashed border-indigo-400/55 dark:border-indigo-400/45 rounded-[4px]"
+                className="absolute border border-dashed border-[#1d5fbf]/55 dark:border-[#669df6]/45 rounded-[4px]"
                 style={{
                   left: b.minX * camera.zoom + camera.x,
                   top: b.minY * camera.zoom + camera.y,
@@ -277,7 +277,7 @@ export const SelectionOverlay: React.FC = () => {
           {selectedGroupRects.map(({ groupId, rect }) => (
             <div
               key={`subgrp-${groupId}`}
-              className="absolute border border-dashed border-indigo-400/70 dark:border-indigo-400/60 rounded-md"
+              className="absolute border border-dashed border-[#1d5fbf]/70 dark:border-[#669df6]/60 rounded-md"
               style={{
                 left: rect.x * camera.zoom + camera.x - 2,
                 top: rect.y * camera.zoom + camera.y - 2,
@@ -299,8 +299,8 @@ export const SelectionOverlay: React.FC = () => {
             isLockedSelection
               ? 'border-amber-500 border-dashed'
               : groupSummary.isSingleGroup
-              ? 'border-indigo-600 dark:border-indigo-400'
-              : 'border-indigo-500'
+              ? 'border-[#1d5fbf] dark:border-[#669df6]'
+              : 'border-[#1d5fbf] dark:border-[#669df6]'
           }`}
           style={{
             left: selectionRect.x * camera.zoom + camera.x,
@@ -310,8 +310,8 @@ export const SelectionOverlay: React.FC = () => {
           }}
         >
           {isLockedSelection ? (
-            <div className="absolute -top-7 left-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500 text-white text-[11px] font-medium shadow-sm whitespace-nowrap">
-              <Lock className="w-3 h-3" />
+            <div className="absolute -top-7 left-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500 text-white text-[11px] font-medium shadow-xs whitespace-nowrap">
+              <Lock className="w-3 h-3" strokeWidth={1.5} />
               <span>
                 {groupSummary.isSingleGroup
                   ? t(
@@ -326,9 +326,9 @@ export const SelectionOverlay: React.FC = () => {
               {groupSummary.isSingleGroup && !editingGroupRect && (
                 <div
                   data-testid="group-selection-badge"
-                  className="absolute -top-7 left-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[11px] font-medium shadow-sm whitespace-nowrap tabular-nums"
+                  className="absolute -top-7 left-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1d5fbf] text-white text-[11px] font-medium shadow-xs whitespace-nowrap tabular-nums"
                 >
-                  <Group className="w-3 h-3" />
+                  <Group className="w-3 h-3" strokeWidth={1.5} />
                   <span>
                     {t(
                       `Nhóm · ${selectedElements.length} mục`,
@@ -342,7 +342,7 @@ export const SelectionOverlay: React.FC = () => {
                   key={h.id}
                   data-testid={`resize-handle-${h.id}`}
                   onPointerDown={(e) => startResize(h.id, e)}
-                  className="pointer-events-auto absolute w-2.5 h-2.5 bg-white border-[1.5px] border-indigo-600 rounded-[3px] shadow-xs hover:scale-125 transition-transform"
+                  className="pointer-events-auto absolute w-2.5 h-2.5 bg-white border-[1.5px] border-[#1d5fbf] rounded-[3px] shadow-xs transition-colors duration-150 hover:bg-[#1d5fbf]"
                   style={{ ...h.style, cursor: h.cursor }}
                 />
               ))}
@@ -390,14 +390,18 @@ export const SelectionOverlay: React.FC = () => {
                 commitTextEdit();
               }
             }}
-            className={`w-full h-full resize-none outline-none rounded-xl border-2 border-indigo-500 font-medium leading-[1.45] ${
+            className={`w-full h-full resize-none outline-none rounded-lg border-[1.5px] border-[#1d5fbf] leading-[1.45] ${
               editingElement.type === 'sticky'
-                ? 'p-4 text-slate-900 shadow-lg'
-                : 'px-2 py-1 bg-white/90 dark:bg-slate-900/90 backdrop-blur-xs shadow-sm'
+                ? 'p-4 text-slate-900 font-medium shadow-md'
+                : 'px-2 py-1 bg-white dark:bg-slate-900 shadow-xs'
             }`}
             style={{
               backgroundColor:
-                editingElement.type === 'sticky' ? editingElement.color : undefined,
+                editingElement.type === 'sticky'
+                  ? editingElement.color
+                  : editingElement.backgroundColor && editingElement.backgroundColor !== 'transparent'
+                  ? editingElement.backgroundColor
+                  : undefined,
               color:
                 editingElement.type === 'text'
                   ? isDarkMode && editingElement.color === '#1e293b'
@@ -405,6 +409,23 @@ export const SelectionOverlay: React.FC = () => {
                     : editingElement.color
                   : '#1e293b',
               fontSize: `${Math.max(editingElement.fontSize * camera.zoom, 12)}px`,
+              fontWeight:
+                editingElement.type === 'text' && editingElement.fontWeight === 'bold'
+                  ? 700
+                  : 500,
+              fontStyle:
+                editingElement.type === 'text' && editingElement.fontStyle === 'italic'
+                  ? 'italic'
+                  : 'normal',
+              textAlign: editingElement.type === 'text' ? editingElement.textAlign ?? 'left' : 'left',
+              fontFamily:
+                editingElement.type === 'text'
+                  ? editingElement.fontFamily === 'serif'
+                    ? 'Georgia, "Times New Roman", serif'
+                    : editingElement.fontFamily === 'mono'
+                    ? '"JetBrains Mono", ui-monospace, monospace'
+                    : 'var(--font-sans)'
+                  : 'var(--font-sans)',
             }}
           />
           <div className="pointer-events-none mt-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap select-none">

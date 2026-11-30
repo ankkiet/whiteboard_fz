@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useBoardStore } from './store/useBoardStore';
+import { getPaperBackgroundOption } from './engine/renderBackground';
 import { applyDocumentLanguage } from './i18n';
 import { useI18n } from './i18n/useI18n';
 import { useGoogleDriveWorkspace } from './hooks/useGoogleDriveWorkspace';
@@ -39,8 +40,15 @@ function shouldAutoOpenAuthBridge(): boolean {
 
 const EditorLoadingFallback: React.FC = () => {
   const { t } = useI18n();
+  const paperBackground = useBoardStore((s) => s.paperBackground);
+  const isDarkMode = useBoardStore((s) => s.isDarkMode);
   return (
-    <div className="w-full h-full flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400">
+    <div
+      style={
+        !isDarkMode ? { backgroundColor: getPaperBackgroundOption(paperBackground).hex } : undefined
+      }
+      className="w-full h-full flex items-center justify-center bg-white dark:bg-slate-950 text-slate-500 dark:text-slate-400"
+    >
       <div className="flex items-center gap-2.5 text-sm font-medium">
         <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400" />
         <span>{t('Đang mở bảng viết...', 'Opening whiteboard...')}</span>
@@ -53,6 +61,8 @@ export default function App() {
   const loadFromStorage = useBoardStore((s) => s.loadFromStorage);
   const saveToStorageNow = useBoardStore((s) => s.saveToStorageNow);
   const language = useBoardStore((s) => s.language);
+  const paperBackground = useBoardStore((s) => s.paperBackground);
+  const isDarkMode = useBoardStore((s) => s.isDarkMode);
 
   useEffect(() => {
     applyDocumentLanguage(language);
@@ -187,10 +197,15 @@ export default function App() {
 
   return (
     <main
+      style={
+        activeView === 'editor' && !isDarkMode
+          ? { backgroundColor: getPaperBackgroundOption(paperBackground).hex }
+          : undefined
+      }
       className={
         activeView === 'home'
           ? 'relative min-h-dvh w-full bg-[#fafafa] dark:bg-[#111113] text-slate-900 dark:text-slate-100 font-sans select-text'
-          : 'relative w-screen h-screen overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans select-none'
+          : 'relative w-screen h-screen overflow-hidden bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans select-none'
       }
     >
       {activeView === 'home' ? (

@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useBoardStore } from '../../store/useBoardStore';
 import {
   constrainShapeEndPoint,
+  doesPolygonIntersectElement,
   doesRectIntersectElement,
   doesSegmentHitElement,
   getElementBounds,
+  getSelectionRect,
   isPointInElement,
   screenToWorld,
   translateElement,
@@ -15,6 +17,7 @@ import {
   drawEraserTrail,
   drawFreehandPoints,
   drawLaserTrail,
+  drawLassoPolygon,
   drawMarqueeRect,
   drawNotebookLayout,
   drawWorldBackgroundPattern,
@@ -30,6 +33,7 @@ import {
   buildStraightStrokePoints,
   magneticSnapLineEnd,
 } from '../../engine/drawingUtils';
+import { recognizeHandDrawnShape } from '../../engine/shapeRecognition';
 import {
   createDynamicEraserState,
   DynamicEraserState,
@@ -48,7 +52,8 @@ import {
   getStabilizerConfigForPenStyle,
   StrokeStabilizer,
 } from '../../engine/strokeStabilizer';
-import { BoardElement, LaserPoint, Point, Rect, ShapeElement } from '../../types/board';
+import { BoardElement, LaserPoint, Point, Rect, ShapeElement, ToolType } from '../../types/board';
+import { useI18n } from '../../i18n/useI18n';
 import { useCanvasKeyboard } from './useCanvasKeyboard';
 import { useCanvasWheel } from './useCanvasWheel';
 import { useCanvasCursor } from './useCanvasCursor';
@@ -65,6 +70,7 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
   onFilesDropped,
   onToggleFocusMode,
 }) => {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -74,11 +80,14 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
   const highlighterColor = useBoardStore((s) => s.highlighterColor);
   const fillColor = useBoardStore((s) => s.fillColor);
   const strokeWidth = useBoardStore((s) => s.strokeWidth);
+  const strokeStyle = useBoardStore((s) => s.strokeStyle);
+  const strokeOpacity = useBoardStore((s) => s.strokeOpacity);
   const eraserMode = useBoardStore((s) => s.eraserMode);
   const eraserSize = useBoardStore((s) => s.eraserSize);
   const camera = useBoardStore((s) => s.camera);
   const boardType = useBoardStore((s) => s.boardType);
   const boardPattern = useBoardStore((s) => s.boardPattern);
+  const paperBackground = useBoardStore((s) => s.paperBackground);
   const notebookPaperSize = useBoardStore((s) => s.notebookPaperSize);
   const isDarkMode = useBoardStore((s) => s.isDarkMode);
   const selectedIds = useBoardStore((s) => s.selectedIds);
@@ -92,7 +101,16 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
 
   // Ephemeral interaction refs for 60fps rendering without React state churn
   const modeRef = useRef<
-    'idle' | 'pan' | 'draw' | 'shape' | 'eraser' | 'area-eraser' | 'drag-select' | 'marquee' | 'laser'
+    | 'idle'
+    | 'pan'
+    | 'draw'
+    | 'shape'
+    | 'eraser'
+    | 'area-eraser'
+    | 'drag-select'
+    | 'marquee'
+    | 'lasso'
+    | 'laser'
   >('idle');
   const panOriginRef = useRef<Point>({ x: 0, y: 0 });
   const interactionStartWorldRef = useRef<Point>({ x: 0, y: 0 });
@@ -104,6 +122,11 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
   const drawStartPointRef = useRef<[number, number, number] | null>(null);
   const brushCursorWorldRef = useRef<Point | null>(null);
   const activeShapeRef = useRef<ShapeElement | null>(null);
+  const autoSnappedShapeRef = useRef<ShapeElement | null>(null);
+  const autoSnappedHighlighterLineRef = useRef(false);
+  const holdToShapeTimerRef = useRef<number | null>(null);
+  const holdAnchorScreenRef = useRef<Point | null>(null);
+  const prevNonEyedropperToolRef = useRef<ToolType>('pen');
   const eraserTrailRef = useRef<Point[]>([]);
   const erasingIdsRef = useRef<Set<string>>(new Set());
   const eraserCursorWorldRef = useRef<Point | null>(null);
@@ -112,6 +135,7 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
   const dynamicEraserRef = useRef<DynamicEraserState>(createDynamicEraserState(24));
   const eraserDecayRafRef = useRef<number | null>(null);
   const marqueeRef = useRef<Rect | null>(null);
+  const lassoPointsRef = useRef<Point[]>([]);
 
   // Laser animation state
   const laserPointsRef = useRef<LaserPoint[]>([]);
@@ -222,7 +246,11 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       height: number
     ) => {
       targetCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      targetCtx.fillStyle = getCanvasBackgroundColor(state.isDarkMode, state.boardType);
+      targetCtx.fillStyle = getCanvasBackgroundColor(
+        state.isDarkMode,
+        state.boardType,
+        state.paperBackground
+      );
       targetCtx.fillRect(0, 0, width, height);
 
       targetCtx.save();
@@ -239,7 +267,8 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
           state.elements,
           state.notebookPaperSize,
           state.title,
-          state.boardPattern
+          state.boardPattern,
+          state.paperBackground
         );
       } else {
         drawWorldBackgroundPattern(
@@ -339,7 +368,12 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     ctx.translate(state.camera.x, state.camera.y);
     ctx.scale(state.camera.zoom, state.camera.zoom);
 
-    if (
+    if (autoSnappedShapeRef.current) {
+      drawBoardElement(ctx, autoSnappedShapeRef.current, {
+        isDarkMode: state.isDarkMode,
+        assets: state.assets,
+      });
+    } else if (
       activeStrokeRef.current.length > 0 &&
       (state.currentTool === 'pen' || state.currentTool === 'highlighter')
     ) {
@@ -350,7 +384,7 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
         state.strokeWidth,
         state.currentTool === 'highlighter',
         state.isDarkMode,
-        1,
+        state.currentTool === 'pen' ? state.strokeOpacity : 1,
         state.currentTool === 'pen' ? state.penStyle : undefined
       );
     }
@@ -370,12 +404,94 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       drawMarqueeRect(ctx, marqueeRef.current, state.camera.zoom);
     }
 
+    if (lassoPointsRef.current.length > 1) {
+      drawLassoPolygon(ctx, lassoPointsRef.current, state.camera.zoom);
+    }
+
     if (laserPointsRef.current.length > 0) {
       drawLaserTrail(ctx, laserPointsRef.current, Date.now(), state.camera.zoom);
     }
 
     ctx.restore();
   }, [renderStaticScene, viewportSize]);
+
+  // Remember the tool before switching to eyedropper
+  useEffect(() => {
+    if (currentTool !== 'eyedropper') {
+      prevNonEyedropperToolRef.current = currentTool;
+    }
+  }, [currentTool]);
+
+  const clearHoldToShapeTimer = useCallback(() => {
+    if (holdToShapeTimerRef.current !== null) {
+      window.clearTimeout(holdToShapeTimerRef.current);
+      holdToShapeTimerRef.current = null;
+    }
+    holdAnchorScreenRef.current = null;
+  }, []);
+
+  const scheduleHoldToShapeCheck = useCallback(
+    (clientX: number, clientY: number) => {
+      const store = useBoardStore.getState();
+      if (!store.autoShapeEnabled) return;
+      if (autoSnappedShapeRef.current || autoSnappedHighlighterLineRef.current) return;
+
+      if (holdAnchorScreenRef.current) {
+        const moved = Math.hypot(
+          clientX - holdAnchorScreenRef.current.x,
+          clientY - holdAnchorScreenRef.current.y
+        );
+        if (moved < 5 && holdToShapeTimerRef.current !== null) {
+          return;
+        }
+      }
+
+      if (holdToShapeTimerRef.current !== null) {
+        window.clearTimeout(holdToShapeTimerRef.current);
+      }
+      holdAnchorScreenRef.current = { x: clientX, y: clientY };
+
+      holdToShapeTimerRef.current = window.setTimeout(() => {
+        holdToShapeTimerRef.current = null;
+        if (modeRef.current !== 'draw') return;
+        const latest = useBoardStore.getState();
+        if (!latest.autoShapeEnabled) return;
+        const pts = activeStrokeRef.current;
+        if (pts.length < 4) return;
+
+        const maxZ = latest.elements.reduce((max, el) => Math.max(max, el.zIndex || 0), 0);
+        const recognized = recognizeHandDrawnShape(pts, {
+          id: `el_${Math.random().toString(36).slice(2, 10)}`,
+          color: latest.currentTool === 'highlighter' ? latest.highlighterColor : latest.color,
+          strokeWidth: latest.strokeWidth,
+          fillColor: latest.fillColor,
+          strokeStyle: latest.strokeStyle,
+          opacity: latest.currentTool === 'pen' && latest.strokeOpacity < 1 ? latest.strokeOpacity : undefined,
+          zIndex: maxZ + 1,
+        });
+        if (!recognized) return;
+
+        if (latest.currentTool === 'highlighter') {
+          if (recognized.kind === 'line' && recognized.element.startPoint && recognized.element.endPoint) {
+            activeStrokeRef.current = buildStraightStrokePoints(
+              [recognized.element.startPoint.x, recognized.element.startPoint.y, 0.5],
+              [recognized.element.endPoint.x, recognized.element.endPoint.y, 0.5],
+              Math.max(3, 6 / latest.camera.zoom)
+            );
+            autoSnappedHighlighterLineRef.current = true;
+            drawFrame();
+          }
+          return;
+        }
+
+        if (latest.currentTool === 'pen') {
+          autoSnappedShapeRef.current = recognized.element;
+          drawFrame();
+        }
+      }, 420);
+    },
+    [drawFrame]
+  );
 
   // Redraw whenever reactive state changes
   useEffect(() => {
@@ -387,6 +503,7 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     camera,
     boardPattern,
     boardType,
+    paperBackground,
     notebookPaperSize,
     isDarkMode,
     selectedIds,
@@ -396,6 +513,8 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     highlighterColor,
     fillColor,
     strokeWidth,
+    strokeStyle,
+    strokeOpacity,
     currentTool,
     eraserMode,
     eraserSize,
@@ -474,6 +593,9 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       }
       if (eraserDecayRafRef.current !== null) {
         cancelAnimationFrame(eraserDecayRafRef.current);
+      }
+      if (holdToShapeTimerRef.current !== null) {
+        window.clearTimeout(holdToShapeTimerRef.current);
       }
     };
   }, []);
@@ -566,9 +688,39 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       return;
     }
 
+    if (store.currentTool === 'eyedropper') {
+      e.preventDefault();
+      if (canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
+      }
+      activePointerIdRef.current = null;
+      activePointerTypeRef.current = null;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const dpr = window.devicePixelRatio || 1;
+        const px = Math.max(0, Math.min(canvas.width - 1, Math.round((e.clientX - rect.left) * dpr)));
+        const py = Math.max(0, Math.min(canvas.height - 1, Math.round((e.clientY - rect.top) * dpr)));
+        const data = ctx.getImageData(px, py, 1, 1).data;
+        const toHex = (n: number) => n.toString(16).padStart(2, '0');
+        const pickedHex = `#${toHex(data[0])}${toHex(data[1])}${toHex(data[2])}`;
+        const targetTool = prevNonEyedropperToolRef.current || 'pen';
+        if (targetTool === 'highlighter') {
+          store.setHighlighterColor(pickedHex);
+        } else {
+          store.setColor(pickedHex);
+        }
+        store.addToast(t(`Đã hút màu ${pickedHex}`, `Picked color ${pickedHex}`), 'success');
+        store.setCurrentTool(targetTool);
+      }
+      return;
+    }
+
     if (store.currentTool === 'pen' || store.currentTool === 'highlighter') {
       modeRef.current = 'draw';
       staticLayerValidRef.current = false;
+      autoSnappedShapeRef.current = null;
+      autoSnappedHighlighterLineRef.current = false;
+      clearHoldToShapeTimer();
       const isHighlighter = store.currentTool === 'highlighter';
       const hasVirtualEdge =
         !isHighlighter && (store.virtualTools.ruler.active || store.virtualTools.setSquare.active);
@@ -596,6 +748,9 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       activeStrokeRef.current = [startPt];
       setCursorDrawingState(true);
       updateCursorOverlayPos(e.clientX, e.clientY);
+      if (!hasVirtualEdge) {
+        scheduleHoldToShapeCheck(e.clientX, e.clientY);
+      }
       drawFrame();
       return;
     }
@@ -632,7 +787,11 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       eraserTrailRef.current = [worldPos];
       erasingIdsRef.current = new Set();
       for (const el of store.elements) {
-        if (!el.isLocked && isPointInElement(worldPos, el, 10 / store.camera.zoom)) {
+        if (el.isLocked) continue;
+        if (store.eraserFilter === 'ink-only' && el.type !== 'stroke' && el.type !== 'highlighter') {
+          continue;
+        }
+        if (isPointInElement(worldPos, el, 10 / store.camera.zoom)) {
           erasingIdsRef.current.add(el.id);
         }
       }
@@ -643,6 +802,9 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     if (
       store.currentTool === 'rectangle' ||
       store.currentTool === 'ellipse' ||
+      store.currentTool === 'diamond' ||
+      store.currentTool === 'triangle' ||
+      store.currentTool === 'line' ||
       store.currentTool === 'arrow'
     ) {
       modeRef.current = 'shape';
@@ -651,6 +813,7 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
         : worldPos;
       interactionStartWorldRef.current = shapeStart;
       const maxZ = store.elements.reduce((max, el) => Math.max(max, el.zIndex || 0), 0);
+      const isLineLike = store.currentTool === 'arrow' || store.currentTool === 'line';
       activeShapeRef.current = {
         id: `el_${Math.random().toString(36).slice(2, 10)}`,
         type: store.currentTool,
@@ -659,10 +822,13 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
         width: 0,
         height: 0,
         color: store.color,
-        fillColor: store.currentTool === 'arrow' ? 'transparent' : store.fillColor,
+        fillColor: isLineLike ? 'transparent' : store.fillColor,
         strokeWidth: store.strokeWidth,
-        startPoint: store.currentTool === 'arrow' ? shapeStart : undefined,
-        endPoint: store.currentTool === 'arrow' ? shapeStart : undefined,
+        strokeStyle: store.strokeStyle,
+        arrowEndStyle: store.currentTool === 'arrow' ? store.arrowEndStyle : undefined,
+        opacity: store.strokeOpacity < 1 ? store.strokeOpacity : undefined,
+        startPoint: isLineLike ? shapeStart : undefined,
+        endPoint: isLineLike ? shapeStart : undefined,
         zIndex: maxZ + 1,
       };
       drawFrame();
@@ -690,6 +856,11 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
           text: '',
           color: store.color,
           fontSize: store.fontSize,
+          fontWeight: store.textBold ? 'bold' : 'normal',
+          fontStyle: store.textItalic ? 'italic' : 'normal',
+          textAlign: store.textAlign,
+          fontFamily: store.textFontFamily,
+          opacity: store.strokeOpacity < 1 ? store.strokeOpacity : undefined,
           zIndex: maxZ + 1,
         },
         true
@@ -789,6 +960,38 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
         drawFrame();
       }
     }
+
+    if (store.currentTool === 'lasso') {
+      const existingRect = !e.shiftKey ? getSelectionRect(store.elements, store.selectedIds) : null;
+      const insideSelection =
+        existingRect !== null &&
+        worldPos.x >= existingRect.x &&
+        worldPos.x <= existingRect.x + existingRect.width &&
+        worldPos.y >= existingRect.y &&
+        worldPos.y <= existingRect.y + existingRect.height;
+
+      if (insideSelection && store.selectedIds.length > 0) {
+        modeRef.current = 'drag-select';
+        interactionStartWorldRef.current = worldPos;
+        didDragMoveRef.current = false;
+        const snapshot = new Map<string, BoardElement>();
+        for (const el of store.elements) {
+          if (store.selectedIds.includes(el.id)) {
+            snapshot.set(el.id, el);
+          }
+        }
+        dragInitialElementsRef.current = snapshot;
+      } else {
+        if (!e.shiftKey) {
+          store.setEditingGroupId(null);
+          store.setSelectedIds([]);
+        }
+        modeRef.current = 'lasso';
+        interactionStartWorldRef.current = worldPos;
+        lassoPointsRef.current = [worldPos];
+        drawFrame();
+      }
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -847,7 +1050,28 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       const isNotebook = store.boardType === 'notebook';
       const notebookConfig = isNotebook ? getNotebookConfig(store.notebookPaperSize) : null;
 
+      if (autoSnappedShapeRef.current) {
+        if (autoSnappedShapeRef.current.type === 'line' && autoSnappedShapeRef.current.startPoint) {
+          const start = autoSnappedShapeRef.current.startPoint;
+          const endWorld = notebookConfig
+            ? clampPointToNotebookMargins(worldPos, notebookConfig)
+            : worldPos;
+          const snappedEnd = magneticSnapLineEnd(start, endWorld, e.shiftKey ? 22.5 : 6).point;
+          autoSnappedShapeRef.current = {
+            ...autoSnappedShapeRef.current,
+            x: Math.min(start.x, snappedEnd.x),
+            y: Math.min(start.y, snappedEnd.y),
+            width: Math.abs(snappedEnd.x - start.x),
+            height: Math.abs(snappedEnd.y - start.y),
+            endPoint: snappedEnd,
+          };
+          requestRedraw();
+        }
+        return;
+      }
+
       if (e.shiftKey && drawStartPointRef.current) {
+        clearHoldToShapeTimer();
         const startPt = drawStartPointRef.current;
         let lineEnd = worldPos;
         if (notebookConfig) {
@@ -915,6 +1139,10 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
         }
       }
 
+      if (!hasVirtualEdge) {
+        scheduleHoldToShapeCheck(e.clientX, e.clientY);
+      }
+
       if (added) {
         requestRedraw();
       }
@@ -961,10 +1189,12 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
 
       const tol = 10 / store.camera.zoom;
       for (const el of store.elements) {
-        if (!el.isLocked && !erasingIdsRef.current.has(el.id)) {
-          if (doesSegmentHitElement(prevPt, worldPos, el, tol)) {
-            erasingIdsRef.current.add(el.id);
-          }
+        if (el.isLocked || erasingIdsRef.current.has(el.id)) continue;
+        if (store.eraserFilter === 'ink-only' && el.type !== 'stroke' && el.type !== 'highlighter') {
+          continue;
+        }
+        if (doesSegmentHitElement(prevPt, worldPos, el, tol)) {
+          erasingIdsRef.current.add(el.id);
         }
       }
       requestRedraw();
@@ -1039,6 +1269,23 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       const hitIds = expandSelectionWithGroups(store.elements, rawHitIds, store.editingGroupId);
       store.setSelectedIds(hitIds);
       requestRedraw();
+      return;
+    }
+
+    if (mode === 'lasso') {
+      const pts = lassoPointsRef.current;
+      const last = pts[pts.length - 1];
+      if (!last || Math.hypot(worldPos.x - last.x, worldPos.y - last.y) >= 4 / store.camera.zoom) {
+        pts.push(worldPos);
+        if (pts.length >= 3) {
+          const rawHitIds = store.elements
+            .filter((el) => doesPolygonIntersectElement(pts, el))
+            .map((el) => el.id);
+          const hitIds = expandSelectionWithGroups(store.elements, rawHitIds, store.editingGroupId);
+          store.setSelectedIds(hitIds);
+        }
+        requestRedraw();
+      }
     }
   };
 
@@ -1092,9 +1339,24 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     }
 
     if (mode === 'draw') {
+      clearHoldToShapeTimer();
       staticLayerValidRef.current = false;
+      const snappedShape = autoSnappedShapeRef.current;
+      autoSnappedShapeRef.current = null;
+      const wasHighlighterLine = autoSnappedHighlighterLineRef.current;
+      autoSnappedHighlighterLineRef.current = false;
+
+      if (snappedShape) {
+        activeStrokeRef.current = [];
+        drawStartPointRef.current = null;
+        strokeStabilizerRef.current.reset();
+        store.addElement(snappedShape, false);
+        drawFrame();
+        return;
+      }
+
       const pts = activeStrokeRef.current;
-      if (e.type === 'pointerup' && !e.shiftKey && canvas && pts.length > 0) {
+      if (e.type === 'pointerup' && !e.shiftKey && !wasHighlighterLine && canvas && pts.length > 0) {
         const rect = canvas.getBoundingClientRect();
         let endWorld = screenToWorld(e.clientX, e.clientY, store.camera, rect);
         if (Number.isFinite(endWorld.x) && Number.isFinite(endWorld.y)) {
@@ -1135,6 +1397,9 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
           color: store.currentTool === 'highlighter' ? store.highlighterColor : store.color,
           strokeWidth: store.strokeWidth,
           ...(store.currentTool === 'pen' ? { penStyle: store.penStyle } : {}),
+          ...(store.currentTool === 'pen' && store.strokeOpacity < 1
+            ? { opacity: store.strokeOpacity }
+            : {}),
           zIndex: store.elements.reduce((max, el) => Math.max(max, el.zIndex || 0), 0) + 1,
         };
         const bounds = getElementBounds(tempEl);
@@ -1185,7 +1450,7 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       activeShapeRef.current = null;
       if (shape) {
         const hasSize =
-          shape.type === 'arrow' && shape.startPoint && shape.endPoint
+          (shape.type === 'arrow' || shape.type === 'line') && shape.startPoint && shape.endPoint
             ? Math.hypot(
                 shape.endPoint.x - shape.startPoint.x,
                 shape.endPoint.y - shape.startPoint.y
@@ -1210,6 +1475,25 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
 
     if (mode === 'marquee') {
       marqueeRef.current = null;
+      drawFrame();
+      return;
+    }
+
+    if (mode === 'lasso') {
+      const pts = lassoPointsRef.current;
+      lassoPointsRef.current = [];
+      if (pts.length <= 2 && canvas) {
+        const rect = canvas.getBoundingClientRect();
+        const tapWorld = screenToWorld(e.clientX, e.clientY, store.camera, rect);
+        const sortedTopDown = [...store.elements].sort((a, b) => (b.zIndex || 0) - (a.zIndex || 0));
+        const hit = sortedTopDown.find((el) =>
+          isPointInElement(tapWorld, el, 8 / store.camera.zoom)
+        );
+        if (hit) {
+          const unitIds = expandSelectionWithGroups(store.elements, [hit.id], store.editingGroupId);
+          store.setSelectedIds(unitIds);
+        }
+      }
       drawFrame();
     }
   };
@@ -1295,7 +1579,12 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     ? 'cursor-laser'
     : currentTool === 'rectangle' ||
       currentTool === 'ellipse' ||
-      currentTool === 'arrow'
+      currentTool === 'diamond' ||
+      currentTool === 'triangle' ||
+      currentTool === 'line' ||
+      currentTool === 'arrow' ||
+      currentTool === 'lasso' ||
+      currentTool === 'eyedropper'
     ? 'cursor-crosshair-custom'
     : currentTool === 'text'
     ? 'cursor-text'
@@ -1349,15 +1638,15 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
           style={{
             width: 16,
             height: 16,
-            border: '1.5px solid #4f46e5',
-            backgroundColor: 'rgba(79, 70, 229, 0.2)',
+            border: '1.5px solid #1d5fbf',
+            backgroundColor: 'rgba(29, 95, 191, 0.2)',
             boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.25)',
           }}
         >
           <div
             ref={cursorDotRef}
             className="w-1 h-1 rounded-full pointer-events-none"
-            style={{ backgroundColor: '#4f46e5' }}
+            style={{ backgroundColor: '#1d5fbf' }}
           />
         </div>
       </div>

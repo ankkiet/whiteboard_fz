@@ -1,3 +1,5 @@
+import { PenStyle } from '../types/board';
+
 export interface StabilizerConfig {
   /** Minimum cutoff frequency (Hz) when moving slowly; higher = less smoothing */
   minCutoff: number;
@@ -31,7 +33,7 @@ export const HIGHLIGHTER_STABILIZER_CONFIG: StabilizerConfig = {
 };
 
 export function getStabilizerConfigForPenStyle(
-  penStyle?: 'ballpoint' | 'fountain' | 'pencil' | 'brush',
+  penStyle?: PenStyle,
   isHighlighter = false
 ): StabilizerConfig {
   if (isHighlighter) return HIGHLIGHTER_STABILIZER_CONFIG;
@@ -39,6 +41,8 @@ export function getStabilizerConfigForPenStyle(
     case 'ballpoint':
     case 'pencil':
       return { minCutoff: 3.1, beta: 0.052, dCutoff: 1.0 };
+    case 'marker':
+      return { minCutoff: 2.3, beta: 0.042, dCutoff: 1.0 };
     case 'brush':
       return { minCutoff: 1.9, beta: 0.035, dCutoff: 1.0 };
     case 'fountain':

@@ -115,12 +115,34 @@ export function drawBrushCursor(
 
 export function drawMarqueeRect(ctx: CanvasRenderingContext2D, rect: Rect, zoom: number) {
   ctx.save();
-  ctx.fillStyle = 'rgba(79, 70, 229, 0.08)';
-  ctx.strokeStyle = '#4f46e5';
+  ctx.fillStyle = 'rgba(29, 95, 191, 0.08)';
+  ctx.strokeStyle = '#1d5fbf';
   ctx.lineWidth = 1.5 / zoom;
   ctx.setLineDash([6 / zoom, 4 / zoom]);
   ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
   ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
+  ctx.restore();
+}
+
+export function drawLassoPolygon(ctx: CanvasRenderingContext2D, points: Point[], zoom: number) {
+  if (points.length < 2) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) {
+    ctx.lineTo(points[i].x, points[i].y);
+  }
+  if (points.length >= 3) {
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(29, 95, 191, 0.08)';
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#1d5fbf';
+  ctx.lineWidth = 1.5 / zoom;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.setLineDash([6 / zoom, 4 / zoom]);
+  ctx.stroke();
   ctx.restore();
 }
 

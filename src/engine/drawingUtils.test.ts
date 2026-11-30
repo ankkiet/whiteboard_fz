@@ -43,17 +43,21 @@ test('computeBrushRadiusWorld matches freehand pen and highlighter sizing', () =
   assert.equal(computeBrushRadiusWorld(8, true), (8 * 3.5) / 2);
 
   assert.equal(computeBrushRadiusWorld(4, false, 'ballpoint'), (4 * 1.25) / 2);
+  assert.equal(computeBrushRadiusWorld(4, false, 'marker'), (4 * 1.85) / 2);
   assert.equal(computeBrushRadiusWorld(4, false, 'fountain'), (4 * 1.55) / 2);
   assert.equal(computeBrushRadiusWorld(4, false, 'pencil'), (4 * 1.3) / 2);
   assert.equal(computeBrushRadiusWorld(4, false, 'brush'), (4 * 2.1) / 2);
 });
 
-test('getPenStrokeProfile differentiates ballpoint, fountain, pencil, and brush nibs', () => {
+test('getPenStrokeProfile differentiates ballpoint, marker, fountain, pencil, and brush nibs', () => {
   const ballpoint = getPenStrokeProfile(4, 'ballpoint');
+  const marker = getPenStrokeProfile(4, 'marker');
   const fountain = getPenStrokeProfile(4, 'fountain');
   const pencil = getPenStrokeProfile(4, 'pencil');
   const brush = getPenStrokeProfile(4, 'brush');
 
+  assert.ok(marker.size > ballpoint.size);
+  assert.ok(marker.thinning < ballpoint.thinning);
   assert.ok(ballpoint.thinning < fountain.thinning);
   assert.ok(fountain.thinning < brush.thinning);
   assert.ok(pencil.smoothing < fountain.smoothing);
@@ -61,7 +65,7 @@ test('getPenStrokeProfile differentiates ballpoint, fountain, pencil, and brush 
 });
 
 test('computeStrokeOutline renders visible dots for single-tap and micro-tap strokes across all pen styles', () => {
-  const styles = ['ballpoint', 'fountain', 'pencil', 'brush', undefined] as const;
+  const styles = ['ballpoint', 'marker', 'fountain', 'pencil', 'brush', undefined] as const;
 
   for (const style of styles) {
     const single = computeStrokeOutline([[120, 80, 0.5]], 4, false, style);

@@ -1,22 +1,45 @@
 export type ToolType =
   | 'select'
+  | 'lasso'
   | 'hand'
   | 'pen'
   | 'highlighter'
   | 'eraser'
+  | 'line'
+  | 'arrow'
   | 'rectangle'
   | 'ellipse'
-  | 'arrow'
+  | 'diamond'
+  | 'triangle'
   | 'text'
   | 'sticky'
   | 'image'
-  | 'laser';
+  | 'laser'
+  | 'eyedropper';
 
-export type PenStyle = 'ballpoint' | 'fountain' | 'pencil' | 'brush';
+export type PenStyle = 'ballpoint' | 'marker' | 'fountain' | 'pencil' | 'brush';
+
+export type StrokeLineStyle = 'solid' | 'dashed' | 'dotted';
+
+export type ArrowEndStyle = 'single' | 'double';
 
 export type EraserMode = 'stroke' | 'area';
 
+export type EraserFilter = 'all' | 'ink-only';
+
+export type TextFontFamily = 'sans' | 'serif' | 'mono';
+
+export type TextAlign = 'left' | 'center' | 'right';
+
 export type BoardType = 'basic' | 'math' | 'notebook' | 'mindmap';
+
+export type PaperBackgroundId = 'white' | 'ivory' | 'cream' | 'mint' | 'sky';
+
+export interface PaperBackgroundOption {
+  id: PaperBackgroundId;
+  label: string;
+  hex: string;
+}
 
 export type NotebookPaperSize = 'a4' | 'a3' | 'b5' | 'letter';
 
@@ -49,6 +72,8 @@ export type ElementType =
   | 'highlighter'
   | 'rectangle'
   | 'ellipse'
+  | 'diamond'
+  | 'triangle'
   | 'line'
   | 'arrow'
   | 'text'
@@ -84,11 +109,13 @@ export interface StrokeElement extends BaseElement {
 }
 
 export interface ShapeElement extends BaseElement {
-  type: 'rectangle' | 'ellipse' | 'line' | 'arrow';
+  type: 'rectangle' | 'ellipse' | 'diamond' | 'triangle' | 'line' | 'arrow';
   color: string;
   strokeWidth: number;
   fillColor?: string;
   dashed?: boolean;
+  strokeStyle?: StrokeLineStyle;
+  arrowEndStyle?: ArrowEndStyle;
   /** Optional pie-wedge angles (radians) when type === 'ellipse' */
   sectorStartAngle?: number;
   sectorEndAngle?: number;
@@ -102,6 +129,11 @@ export interface TextElement extends BaseElement {
   text: string;
   color: string;
   fontSize: number;
+  fontWeight?: 'normal' | 'bold';
+  fontStyle?: 'normal' | 'italic';
+  textAlign?: TextAlign;
+  fontFamily?: TextFontFamily;
+  backgroundColor?: string;
 }
 
 export interface FormulaElement extends BaseElement {

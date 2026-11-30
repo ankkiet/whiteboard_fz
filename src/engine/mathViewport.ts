@@ -55,10 +55,10 @@ export function getSafeMathViewport(opts: SafeViewportOptions): SafeViewportRect
   }
   const right = Math.max(left + 200, viewW - rightMargin);
 
-  // Top inset: UnifiedTopBar (~60px) + PinnedProblemBar if present
-  let top = 62;
+  // Top inset: UnifiedTopBar (44px) + PinnedProblemBar if present
+  let top = 56;
   if (opts.hasPinnedProblem) {
-    top = opts.isPinnedProblemCollapsed ? 104 : 168;
+    top = opts.isPinnedProblemCollapsed ? 100 : 164;
   }
 
   // Bottom inset: ContextualToolbar (~64px when elements are selected) or minimal padding (20px)

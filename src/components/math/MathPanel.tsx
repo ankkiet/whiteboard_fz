@@ -125,7 +125,7 @@ export const MathPanel: React.FC<MathPanelProps> = ({ isOpen, onClose }) => {
         data-grade-mode={mathGradeMode}
         data-collapsed="true"
         aria-label={t('Thanh công cụ toán học thu gọn', 'Collapsed math toolbar')}
-        className="pointer-events-auto absolute top-16 right-3 z-20 w-12 py-2 px-1.5 flex flex-col items-center gap-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl shadow-lg dark:shadow-none border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 select-none"
+        className="pointer-events-auto absolute top-14 right-3 z-20 w-12 py-2 px-1.5 flex flex-col items-center gap-1.5 bg-white dark:bg-[#19191b] rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.08)] dark:shadow-none border border-black/[0.08] dark:border-white/[0.1] text-slate-900 dark:text-slate-100 select-none"
       >
         <button
           type="button"
@@ -214,7 +214,7 @@ export const MathPanel: React.FC<MathPanelProps> = ({ isOpen, onClose }) => {
       data-grade-mode={mathGradeMode}
       data-collapsed="false"
       aria-label={t('Bảng toán học lớp 1 đến 12', 'Math Studio grades 1 to 12')}
-      className="pointer-events-auto absolute top-16 right-3 z-20 w-80 max-h-[calc(100vh-5rem)] flex flex-col bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl shadow-lg dark:shadow-none border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 overflow-hidden select-text"
+      className="pointer-events-auto absolute top-14 right-3 z-20 w-80 max-h-[calc(100vh-4.5rem)] flex flex-col bg-white dark:bg-[#19191b] rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.08)] dark:shadow-none border border-black/[0.08] dark:border-white/[0.1] text-slate-900 dark:text-slate-100 overflow-hidden select-text"
     >
       {/* Header + Grade Mode Switcher */}
       <div className="px-3 py-2.5 border-b border-slate-200/80 dark:border-slate-800 space-y-2 shrink-0">

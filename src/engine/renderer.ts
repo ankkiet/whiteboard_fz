@@ -1,7 +1,7 @@
 import { getStroke } from 'perfect-freehand';
-import { BoardElement, PenStyle, StrokeElement } from '../types/board';
+import { BoardElement, PenStyle, StrokeElement, StrokeLineStyle } from '../types/board';
 import { getPenStrokeProfile } from './drawingUtils';
-import { getArrowEndpoints } from './geometry';
+import { getArrowEndpoints, getShapePolygonVertices } from './geometry';
 import { getCachedImage } from './imageCache';
 import { latexToReadableMath } from './mathDisplay';
 import { drawRoundedRectPath, resolveColor } from './renderBackground';
@@ -9,9 +9,13 @@ import { tr } from '../i18n';
 
 export {
   ADAPTIVE_INK,
+  DEFAULT_PAPER_BACKGROUND,
   drawNotebookLayout,
   drawWorldBackgroundPattern,
   getCanvasBackgroundColor,
+  getPaperBackgroundOption,
+  getPaperBackgroundOptions,
+  normalizePaperBackground,
   resolveColor,
 } from './renderBackground';
 
@@ -20,6 +24,7 @@ export {
   drawEraserCursor,
   drawEraserTrail,
   drawLaserTrail,
+  drawLassoPolygon,
   drawMarqueeRect,
 } from './renderOverlays';
 
@@ -328,6 +333,54 @@ function wrapTextLines(
   return lines;
 }
 
+function applyShapeStrokeDash(
+  ctx: CanvasRenderingContext2D,
+  strokeStyle: StrokeLineStyle | undefined,
+  dashed: boolean | undefined,
+  strokeWidth: number
+) {
+  const mode = strokeStyle ?? (dashed ? 'dashed' : 'solid');
+  if (mode === 'dashed') {
+    ctx.setLineDash([Math.max(8, strokeWidth * 2.5), Math.max(5, strokeWidth * 1.6)]);
+  } else if (mode === 'dotted') {
+    ctx.lineCap = 'round';
+    ctx.setLineDash([Math.max(1.5, strokeWidth * 0.55), Math.max(5, strokeWidth * 1.9)]);
+  } else {
+    ctx.setLineDash([]);
+  }
+}
+
+function drawArrowHead(
+  ctx: CanvasRenderingContext2D,
+  tipX: number,
+  tipY: number,
+  fromX: number,
+  fromY: number,
+  headLength: number,
+  fillCol: string
+) {
+  const angle = Math.atan2(tipY - fromY, tipX - fromX);
+  ctx.beginPath();
+  ctx.moveTo(tipX, tipY);
+  ctx.lineTo(
+    tipX - headLength * Math.cos(angle - Math.PI / 6.5),
+    tipY - headLength * Math.sin(angle - Math.PI / 6.5)
+  );
+  ctx.lineTo(
+    tipX - headLength * Math.cos(angle + Math.PI / 6.5),
+    tipY - headLength * Math.sin(angle + Math.PI / 6.5)
+  );
+  ctx.closePath();
+  ctx.fillStyle = fillCol;
+  ctx.fill();
+}
+
+function resolveTextFontFamily(family?: 'sans' | 'serif' | 'mono'): string {
+  if (family === 'serif') return 'Georgia, "Times New Roman", serif';
+  if (family === 'mono') return '"JetBrains Mono", ui-monospace, monospace';
+  return '"Plus Jakarta Sans", system-ui, sans-serif';
+}
+
 export function drawBoardElement(
   ctx: CanvasRenderingContext2D,
   el: BoardElement,
@@ -364,15 +417,19 @@ export function drawBoardElement(
 
   if (el.type === 'rectangle') {
     const strokeCol = resolveColor(el.color, isDarkMode);
-    drawRoundedRectPath(ctx, el.x, el.y, el.width, el.height, 10);
+    ctx.beginPath();
+    ctx.rect(el.x, el.y, el.width, el.height);
     if (el.fillColor && el.fillColor !== 'transparent') {
       ctx.fillStyle = el.fillColor;
       ctx.fill();
     }
-    ctx.strokeStyle = strokeCol;
-    ctx.lineWidth = el.strokeWidth;
-    ctx.lineJoin = 'round';
-    ctx.stroke();
+    if (el.strokeWidth > 0) {
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = el.strokeWidth;
+      ctx.lineJoin = 'miter';
+      applyShapeStrokeDash(ctx, el.strokeStyle, el.dashed, el.strokeWidth);
+      ctx.stroke();
+    }
   } else if (el.type === 'ellipse') {
     const strokeCol = resolveColor(el.color, isDarkMode);
     const cx = el.x + el.width / 2;
@@ -394,7 +451,30 @@ export function drawBoardElement(
     if (el.strokeWidth > 0) {
       ctx.strokeStyle = strokeCol;
       ctx.lineWidth = el.strokeWidth;
+      applyShapeStrokeDash(ctx, el.strokeStyle, el.dashed, el.strokeWidth);
       ctx.stroke();
+    }
+  } else if (el.type === 'diamond' || el.type === 'triangle') {
+    const strokeCol = resolveColor(el.color, isDarkMode);
+    const poly = getShapePolygonVertices(el);
+    if (poly && poly.length >= 3) {
+      ctx.beginPath();
+      ctx.moveTo(poly[0].x, poly[0].y);
+      for (let i = 1; i < poly.length; i++) {
+        ctx.lineTo(poly[i].x, poly[i].y);
+      }
+      ctx.closePath();
+      if (el.fillColor && el.fillColor !== 'transparent') {
+        ctx.fillStyle = el.fillColor;
+        ctx.fill();
+      }
+      if (el.strokeWidth > 0) {
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = el.strokeWidth;
+        ctx.lineJoin = 'round';
+        applyShapeStrokeDash(ctx, el.strokeStyle, el.dashed, el.strokeWidth);
+        ctx.stroke();
+      }
     }
   } else if (el.type === 'arrow' || el.type === 'line') {
     const strokeCol = resolveColor(el.color, isDarkMode);
@@ -403,9 +483,7 @@ export function drawBoardElement(
     ctx.lineWidth = el.strokeWidth;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    if (el.dashed) {
-      ctx.setLineDash([7, 5]);
-    }
+    applyShapeStrokeDash(ctx, el.strokeStyle, el.dashed, el.strokeWidth);
 
     const dx = end.x - start.x;
     const dy = end.y - start.y;
@@ -413,29 +491,24 @@ export function drawBoardElement(
 
     if (el.type === 'arrow' && dist > 4) {
       const angle = Math.atan2(dy, dx);
-      const headLength = Math.min(Math.max(12 + el.strokeWidth * 2, 14), dist * 0.45);
-      const shaftEndX = end.x - Math.cos(angle) * (headLength * 0.35);
-      const shaftEndY = end.y - Math.sin(angle) * (headLength * 0.35);
+      const isDouble = el.arrowEndStyle === 'double';
+      const headLength = Math.min(Math.max(12 + el.strokeWidth * 2, 14), dist * (isDouble ? 0.34 : 0.45));
+      const inset = headLength * 0.35;
+      const shaftStartX = isDouble ? start.x + Math.cos(angle) * inset : start.x;
+      const shaftStartY = isDouble ? start.y + Math.sin(angle) * inset : start.y;
+      const shaftEndX = end.x - Math.cos(angle) * inset;
+      const shaftEndY = end.y - Math.sin(angle) * inset;
 
       ctx.beginPath();
-      ctx.moveTo(start.x, start.y);
+      ctx.moveTo(shaftStartX, shaftStartY);
       ctx.lineTo(shaftEndX, shaftEndY);
       ctx.stroke();
 
       ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.moveTo(end.x, end.y);
-      ctx.lineTo(
-        end.x - headLength * Math.cos(angle - Math.PI / 6.5),
-        end.y - headLength * Math.sin(angle - Math.PI / 6.5)
-      );
-      ctx.lineTo(
-        end.x - headLength * Math.cos(angle + Math.PI / 6.5),
-        end.y - headLength * Math.sin(angle + Math.PI / 6.5)
-      );
-      ctx.closePath();
-      ctx.fillStyle = strokeCol;
-      ctx.fill();
+      drawArrowHead(ctx, end.x, end.y, start.x, start.y, headLength, strokeCol);
+      if (isDouble) {
+        drawArrowHead(ctx, start.x, start.y, end.x, end.y, headLength, strokeCol);
+      }
     } else {
       ctx.beginPath();
       ctx.moveTo(start.x, start.y);
@@ -507,18 +580,40 @@ export function drawBoardElement(
       ctx.restore();
       return;
     }
+    if (el.backgroundColor && el.backgroundColor !== 'transparent') {
+      ctx.fillStyle = el.backgroundColor;
+      drawRoundedRectPath(ctx, el.x, el.y, el.width, el.height, 8);
+      ctx.fill();
+      ctx.strokeStyle = isDarkMode ? 'rgba(237, 237, 237, 0.1)' : 'rgba(23, 23, 23, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
     const textCol = resolveColor(el.color, isDarkMode);
+    const fontWeight = el.fontWeight === 'bold' ? '700' : '500';
+    const fontStyle = el.fontStyle === 'italic' ? 'italic ' : '';
+    const fontFamily = resolveTextFontFamily(el.fontFamily);
+    const align = el.textAlign ?? 'left';
+    const padX = el.backgroundColor && el.backgroundColor !== 'transparent' ? 10 : 4;
+    const padY = el.backgroundColor && el.backgroundColor !== 'transparent' ? 8 : 4;
+
     ctx.fillStyle = textCol;
-    ctx.font = `500 ${el.fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.font = `${fontStyle}${fontWeight} ${el.fontSize}px ${fontFamily}`;
     ctx.textBaseline = 'top';
-    const maxW = Math.max(el.width - 8, 60);
+    ctx.textAlign = align;
+    const maxW = Math.max(el.width - padX * 2, 60);
     const lines = wrapTextLines(ctx, el.text || tr('Nhấp đúp để nhập chữ', 'Double-click to type'), maxW);
     const lineHeight = el.fontSize * 1.4;
+    const textAnchorX =
+      align === 'center'
+        ? el.x + el.width / 2
+        : align === 'right'
+        ? el.x + el.width - padX
+        : el.x + padX;
     if (!el.text) {
       ctx.globalAlpha *= 0.45;
     }
     lines.forEach((line, idx) => {
-      ctx.fillText(line, el.x + 4, el.y + 4 + idx * lineHeight);
+      ctx.fillText(line, textAnchorX, el.y + padY + idx * lineHeight);
     });
   } else if (el.type === 'sticky') {
     ctx.shadowColor = isDarkMode ? 'rgba(0, 0, 0, 0.45)' : 'rgba(15, 23, 42, 0.14)';

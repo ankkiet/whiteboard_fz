@@ -21,6 +21,7 @@ export function useCanvasCursor({
   const currentTool = useBoardStore((s) => s.currentTool);
   const penStyle = useBoardStore((s) => s.penStyle);
   const strokeWidth = useBoardStore((s) => s.strokeWidth);
+  const strokeOpacity = useBoardStore((s) => s.strokeOpacity);
   const eraserSize = useBoardStore((s) => s.eraserSize);
   const color = useBoardStore((s) => s.color);
   const highlighterColor = useBoardStore((s) => s.highlighterColor);
@@ -54,7 +55,7 @@ export function useCanvasCursor({
       circle.style.boxShadow = isDarkMode
         ? '0 0 0 1px rgba(255, 255, 255, 0.4)'
         : '0 0 0 1px rgba(0, 0, 0, 0.25)';
-      circle.style.opacity = '1';
+      circle.style.opacity = String(Math.max(0.45, strokeOpacity));
       dot.style.display = 'block';
       dot.style.backgroundColor = color;
     } else if (currentTool === 'highlighter') {
@@ -87,6 +88,7 @@ export function useCanvasCursor({
     currentTool,
     penStyle,
     strokeWidth,
+    strokeOpacity,
     eraserSize,
     color,
     highlighterColor,

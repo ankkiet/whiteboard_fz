@@ -23,6 +23,7 @@ export const PresentMode: React.FC<PresentModeProps> = ({ isOpen, onClose }) => 
   const assets = useBoardStore((s) => s.assets);
   const isDarkMode = useBoardStore((s) => s.isDarkMode);
   const boardPattern = useBoardStore((s) => s.boardPattern);
+  const paperBackground = useBoardStore((s) => s.paperBackground);
   const title = useBoardStore((s) => s.title);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -77,7 +78,7 @@ export const PresentMode: React.FC<PresentModeProps> = ({ isOpen, onClose }) => 
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = getCanvasBackgroundColor(isDarkMode);
+    ctx.fillStyle = getCanvasBackgroundColor(isDarkMode, undefined, paperBackground);
     ctx.fillRect(0, 0, width, height);
 
     ctx.save();
@@ -96,7 +97,7 @@ export const PresentMode: React.FC<PresentModeProps> = ({ isOpen, onClose }) => 
     }
 
     ctx.restore();
-  }, [assets, boardPattern, camera, elements, isDarkMode]);
+  }, [assets, boardPattern, camera, elements, isDarkMode, paperBackground]);
 
   useEffect(() => {
     if (!isOpen) return;

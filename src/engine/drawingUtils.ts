@@ -30,6 +30,15 @@ export function getPenStrokeProfile(strokeWidth: number, penStyle?: PenStyle): P
         startTaper: 0,
         endTaper: 2,
       };
+    case 'marker':
+      return {
+        size: Math.max(strokeWidth * 1.85, 3.6),
+        thinning: 0.08,
+        smoothing: 0.52,
+        streamline: 0.36,
+        startTaper: 0,
+        endTaper: 0,
+      };
     case 'fountain':
       return {
         size: Math.max(strokeWidth * 1.55, 2.8),

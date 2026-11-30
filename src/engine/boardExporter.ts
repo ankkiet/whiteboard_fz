@@ -4,6 +4,7 @@ import {
   BoardType,
   Camera,
   NotebookPaperSize,
+  PaperBackgroundId,
 } from '../types/board';
 import { loadImageAsync } from './imageCache';
 import {
@@ -36,6 +37,7 @@ export interface ExportPdfOptions {
   isDarkMode: boolean;
   boardPattern: BoardPattern;
   boardType?: BoardType;
+  paperBackground?: PaperBackgroundId;
   notebookPaperSize?: NotebookPaperSize;
   includeBackground: boolean;
   includePattern: boolean;
@@ -57,6 +59,7 @@ export interface RenderOffscreenOptions {
   isDarkMode: boolean;
   boardPattern: BoardPattern;
   boardType?: BoardType;
+  paperBackground?: PaperBackgroundId;
   notebookPaperSize?: NotebookPaperSize;
   includeBackground: boolean;
   includePattern: boolean;
@@ -80,6 +83,7 @@ export async function renderBoardToOffscreenCanvas(options: RenderOffscreenOptio
     isDarkMode,
     boardPattern,
     boardType,
+    paperBackground,
     notebookPaperSize,
     includeBackground,
     includePattern,
@@ -127,7 +131,7 @@ export async function renderBoardToOffscreenCanvas(options: RenderOffscreenOptio
   ctx.scale(effectiveScale, effectiveScale);
 
   if (includeBackground) {
-    ctx.fillStyle = getCanvasBackgroundColor(isDarkMode, boardType);
+    ctx.fillStyle = getCanvasBackgroundColor(isDarkMode, boardType, paperBackground);
     ctx.fillRect(0, 0, width, height);
   }
 
@@ -151,7 +155,8 @@ export async function renderBoardToOffscreenCanvas(options: RenderOffscreenOptio
         elements,
         notebookPaperSize,
         title,
-        includePattern ? boardPattern : 'plain'
+        includePattern ? boardPattern : 'plain',
+        paperBackground
       );
     } else if (includePattern && boardPattern !== 'plain') {
       drawWorldBackgroundPattern(ctx, exportCamera, width, height, boardPattern, isDarkMode);
@@ -187,6 +192,7 @@ export async function exportBoardToPng(options: {
   isDarkMode: boolean;
   boardPattern: BoardPattern;
   boardType?: BoardType;
+  paperBackground?: PaperBackgroundId;
   notebookPaperSize?: NotebookPaperSize;
   includeBackground: boolean;
   includePattern: boolean;

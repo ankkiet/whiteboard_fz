@@ -23,6 +23,7 @@ import {
   triggerDirectDownload,
 } from '../../services/appUpdater';
 import { StartDesktopUpdateParams } from '../../hooks/useDesktopUpdate';
+import { PaperBackgroundSelector } from '../ui/PaperBackgroundSelector';
 import {
   CheckCircle2,
   Download,
@@ -411,6 +412,8 @@ export const HomeSettingsMenu: React.FC<HomeSettingsMenuProps> = ({
 
               {languageControl}
 
+              <PaperBackgroundSelector variant="card" />
+
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-slate-800 dark:text-slate-200">
@@ -634,6 +637,8 @@ export const HomeSettingsMenu: React.FC<HomeSettingsMenuProps> = ({
               </div>
 
               {languageControl}
+
+              <PaperBackgroundSelector variant="card" />
 
               <button
                 type="button"
