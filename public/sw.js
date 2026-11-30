@@ -1,6 +1,6 @@
 // Service Worker cho fzInK (PWA)
 // Cho phép ứng dụng hoạt động ngoại tuyến và tự động cập nhật ngầm khi có bản mới
-const CACHE_NAME = 'fzink-pwa-v2';
+const CACHE_NAME = 'fzink-pwa-v3';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
