@@ -4,13 +4,7 @@ import { useBoardStore } from '../../store/useBoardStore';
 import { getPaperBackgroundOption, getPaperBackgroundOptions } from '../../engine/renderBackground';
 import { useI18n } from '../../i18n/useI18n';
 
-interface PaperBackgroundSelectorProps {
-  variant?: 'popover' | 'card';
-}
-
-export const PaperBackgroundSelector: React.FC<PaperBackgroundSelectorProps> = ({
-  variant = 'popover',
-}) => {
+export const PaperBackgroundSelector: React.FC = () => {
   const { language, t } = useI18n();
   const paperBackground = useBoardStore((s) => s.paperBackground);
   const setPaperBackground = useBoardStore((s) => s.setPaperBackground);
@@ -20,21 +14,9 @@ export const PaperBackgroundSelector: React.FC<PaperBackgroundSelectorProps> = (
   const activeOption = getPaperBackgroundOption(paperBackground, language);
 
   return (
-    <div
-      className={
-        variant === 'card'
-          ? 'px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-2'
-          : 'space-y-1.5'
-      }
-    >
+    <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2 text-xs">
-        <span
-          className={
-            variant === 'card'
-              ? 'font-medium text-slate-700 dark:text-slate-200'
-              : 'font-medium text-slate-500 dark:text-slate-400'
-          }
-        >
+        <span className="font-medium text-slate-500 dark:text-slate-400">
           {t('Màu nền giấy', 'Paper color')}
         </span>
         <span className="text-slate-500 dark:text-slate-400 truncate">

@@ -1,5 +1,5 @@
 {
-  "version": "v_fz.1.2.14.2",
+  "version": "v_fz.1.2.14.3",
   "minNativeVersion": "1.2.14",
-  "notes": "Khắc phục hiện thoáng trang giới thiệu HTML tĩnh khi tải ứng dụng và đồng bộ bộ nhớ đệm PWA."
+  "notes": "Giữ tùy chọn màu nền giấy gọn trong phần thiết lập bảng vẽ thay vì menu phiên bản trang chủ."
 }

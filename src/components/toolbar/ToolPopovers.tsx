@@ -1088,7 +1088,7 @@ export const BoardSettingsPopover: React.FC<{
 
         {/* Paper background color */}
         <div className="border-t border-black/[0.06] dark:border-white/[0.08] pt-2.5">
-          <PaperBackgroundSelector variant="popover" />
+          <PaperBackgroundSelector />
         </div>
 
         {/* Theme & Language */}

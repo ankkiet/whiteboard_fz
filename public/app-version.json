@@ -1,11 +1,11 @@
 {
-  "version": "v_fz.1.2.14.2",
-  "buildId": "b1522068fd2f",
+  "version": "v_fz.1.2.14.3",
+  "buildId": "81aa74d05ef8",
   "nativeVersion": "1.2.14",
   "minNativeVersion": "1.2.14",
-  "notes": "Khắc phục hiện thoáng trang giới thiệu HTML tĩnh khi tải ứng dụng và đồng bộ bộ nhớ đệm PWA.",
+  "notes": "Giữ tùy chọn màu nền giấy gọn trong phần thiết lập bảng vẽ thay vì menu phiên bản trang chủ.",
   "updateOrigin": "https://whiteboardfz.pages.dev",
   "otaBundleUrl": "web-update.zip",
-  "otaBundleSha256": "476e2b6730657802428ccb13bfcb5a04732593833773f63d00e2a0a5e5d32bf7",
-  "otaBundleSize": 2295142
+  "otaBundleSha256": "c904dbca81e972b905c37b94db8dce83d4b7e9bd566b61cc594b2545b6cfde1e",
+  "otaBundleSize": 2295132
 }
