@@ -41,19 +41,19 @@ describe('versionCheck — update origin resolution and honest failure classific
 
   it('appends production Cloudflare fallback origin when provided for file:// builds', () => {
     assert.deepEqual(
-      buildUpdateOriginCandidates('file:', 'null', 'https://ais-dev-demo.run.app', 'https://whiteboardfz.pages.dev'),
+      buildUpdateOriginCandidates('file:', 'null', 'https://ais-dev-demo.run.app', 'https://inkfzwb.cv'),
       [
         'https://ais-dev-demo.run.app',
         'https://ais-pre-demo.run.app',
-        'https://whiteboardfz.pages.dev',
+        'https://inkfzwb.cv',
       ]
     );
   });
 
   it('uses fallback origin directly when file:// build has empty embedded updateOrigin', () => {
     assert.deepEqual(
-      buildUpdateOriginCandidates('file:', 'null', '', 'https://whiteboardfz.pages.dev'),
-      ['https://whiteboardfz.pages.dev']
+      buildUpdateOriginCandidates('file:', 'null', '', 'https://inkfzwb.cv'),
+      ['https://inkfzwb.cv']
     );
   });
 
@@ -219,11 +219,11 @@ describe('versionCheck — update origin resolution and honest failure classific
 
   it('resolves OTA bundle URLs and effective version configs cleanly', () => {
     assert.equal(
-      resolveOtaBundleUrl('https://whiteboardfz.pages.dev/', 'web-update.zip'),
-      'https://whiteboardfz.pages.dev/web-update.zip'
+      resolveOtaBundleUrl('https://inkfzwb.cv/', 'web-update.zip'),
+      'https://inkfzwb.cv/web-update.zip'
     );
     assert.equal(
-      resolveOtaBundleUrl('https://whiteboardfz.pages.dev', 'https://cdn.example.com/ota.zip'),
+      resolveOtaBundleUrl('https://inkfzwb.cv', 'https://cdn.example.com/ota.zip'),
       'https://cdn.example.com/ota.zip'
     );
     assert.equal(resolveOtaBundleUrl('', 'web-update.zip'), null);

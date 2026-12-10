@@ -17,7 +17,7 @@
    - Cập nhật `"notes"` mô tả ngắn gọn nội dung bản vá.
    - **Giữ nguyên** `"minNativeVersion"` và `"version"` trong `package.json`.
 2. Cập nhật `LATEST_DESKTOP_VERSION_FALLBACK` trong `src/services/appUpdater.ts` (nếu cần đồng bộ hiển thị web).
-3. Chạy kiểm tra và build web (`vite build`) để tạo `dist/web-update.zip` + `dist/app-version.json`, sau đó deploy `dist/` lên Cloudflare Pages (`https://whiteboardfz.pages.dev`).
+3. Chạy kiểm tra và build web (`vite build`) để tạo `dist/web-update.zip` + `dist/app-version.json`, sau đó deploy `dist/` lên Cloudflare Pages (`https://inkfzwb.cv`, dự phòng `https://whiteboardfz.pages.dev`).
 4. Không cần tạo Git tag mới hay build lại `.exe` / `.dmg`.
 
 ### Tầng 2: Cập nhật lớn qua bộ cài đặt (`.exe` / `.dmg`)

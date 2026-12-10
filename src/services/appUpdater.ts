@@ -1,5 +1,6 @@
 import {
   AppVersionManifest,
+  LEGACY_PRODUCTION_UPDATE_ORIGIN,
   PRODUCTION_UPDATE_ORIGIN,
   UpdateCheckResult,
   buildUpdateOriginCandidates,
@@ -76,7 +77,7 @@ declare global {
   }
 }
 
-export const LATEST_DESKTOP_VERSION_FALLBACK = 'v_fz.1.2.14.3';
+export const LATEST_DESKTOP_VERSION_FALLBACK = 'v_fz.1.2.14.4';
 export const DESKTOP_APP_DOWNLOADED_EVENT = 'bttm:desktop-app-downloaded';
 
 const DESKTOP_APP_DOWNLOADED_KEY = 'bttm_desktop_app_downloaded_v1';
@@ -250,6 +251,13 @@ export async function checkLatestVersionStatus(): Promise<UpdateCheckResult> {
     embeddedOrigin,
     PRODUCTION_UPDATE_ORIGIN
   );
+
+  if (
+    window.location.protocol === 'file:' &&
+    !candidates.includes(LEGACY_PRODUCTION_UPDATE_ORIGIN)
+  ) {
+    candidates.push(LEGACY_PRODUCTION_UPDATE_ORIGIN);
+  }
 
   if (candidates.length === 0) {
     return { ok: false, reason: 'no-update-origin' };

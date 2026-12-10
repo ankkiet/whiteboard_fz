@@ -1,5 +1,5 @@
 {
-  "version": "v_fz.1.2.14.3",
+  "version": "v_fz.1.2.14.4",
   "minNativeVersion": "1.2.14",
-  "notes": "Giữ tùy chọn màu nền giấy gọn trong phần thiết lập bảng vẽ thay vì menu phiên bản trang chủ."
+  "notes": "Tích hợp tên miền chính thức inkfzwb.cv cho cổng web, cập nhật OTA và tài liệu pháp lý."
 }

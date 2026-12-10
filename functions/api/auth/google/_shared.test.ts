@@ -40,7 +40,7 @@ test('sha256Base64Url computes standard RFC 7636 PKCE S256 challenge', async () 
 });
 
 test('parseCookies parses encoded cookie pairs safely', () => {
-  const req = new Request('https://whiteboardfz.pages.dev/api/auth/google/refresh', {
+  const req = new Request('https://inkfzwb.cv/api/auth/google/refresh', {
     headers: {
       Cookie: 'fzink_drive_session=abc%2Edef; other=123',
     },
@@ -51,14 +51,14 @@ test('parseCookies parses encoded cookie pairs safely', () => {
 });
 
 test('getCorsHeaders supports same-origin web credentials and Electron file:// Origin: null', () => {
-  const webReq = new Request('https://whiteboardfz.pages.dev/api/auth/google/refresh', {
-    headers: { Origin: 'https://whiteboardfz.pages.dev' },
+  const webReq = new Request('https://inkfzwb.cv/api/auth/google/refresh', {
+    headers: { Origin: 'https://inkfzwb.cv' },
   });
   const webCors = getCorsHeaders(webReq);
-  assert.equal(webCors['Access-Control-Allow-Origin'], 'https://whiteboardfz.pages.dev');
+  assert.equal(webCors['Access-Control-Allow-Origin'], 'https://inkfzwb.cv');
   assert.equal(webCors['Access-Control-Allow-Credentials'], 'true');
 
-  const electronReq = new Request('https://whiteboardfz.pages.dev/api/auth/google/refresh', {
+  const electronReq = new Request('https://inkfzwb.cv/api/auth/google/refresh', {
     headers: { Origin: 'null' },
   });
   const electronCors = getCorsHeaders(electronReq);

@@ -92,10 +92,10 @@ test('getWebPortalUrl resolves public web URLs for desktop file:// and web origi
   try {
     (globalThis as any).window = {
       location: { protocol: 'file:' },
-      __BTTM_EMBEDDED_BUILD__: { updateOrigin: 'https://whiteboardfz.pages.dev/' },
+      __BTTM_EMBEDDED_BUILD__: { updateOrigin: 'https://inkfzwb.cv/' },
     };
-    assert.equal(getWebPortalUrl('/privacy.html'), 'https://whiteboardfz.pages.dev/privacy.html');
-    assert.equal(getWebPortalUrl('terms.html'), 'https://whiteboardfz.pages.dev/terms.html');
+    assert.equal(getWebPortalUrl('/privacy.html'), 'https://inkfzwb.cv/privacy.html');
+    assert.equal(getWebPortalUrl('terms.html'), 'https://inkfzwb.cv/terms.html');
 
     (globalThis as any).window = {
       location: { protocol: 'https:', origin: 'https://example.com' },
@@ -214,7 +214,7 @@ test('bridge session with server sessionToken stays valid past 60 minutes and ro
     const restored = loadBridgeSession(tenHoursLater);
     assert.equal(restored?.sessionToken, 'enc_session_tok_v1');
     assert.equal(restored?.user.email, 'minh@school.edu.vn');
-    assert.equal(getAuthApiOrigin(), 'https://whiteboardfz.pages.dev');
+    assert.equal(getAuthApiOrigin(), 'https://inkfzwb.cv');
   } finally {
     (globalThis as any).window = prevWindow;
   }
@@ -227,7 +227,7 @@ test('web OAuth cache record preserves user metadata and uses relative auth orig
   (globalThis as any).window = {
     localStorage,
     sessionStorage,
-    location: { protocol: 'https:', origin: 'https://whiteboardfz.pages.dev' },
+    location: { protocol: 'https:', origin: 'https://inkfzwb.cv' },
   };
 
   try {

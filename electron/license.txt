@@ -25,7 +25,7 @@ SECTION 3: INTELLECTUAL PROPERTY
 
 --------------------------------------------------------------------------------
 SECTION 4: UPDATES AND NETWORK ACCESS
-4.1. The software may periodically check for version updates via secure HTTPS requests to the official release server (whiteboardfz.pages.dev and GitHub).
+4.1. The software may periodically check for version updates via secure HTTPS requests to the official release server (inkfzwb.cv, whiteboardfz.pages.dev, and GitHub).
 4.2. Update checks only retrieve version manifests and release notes; no personal information or canvas data is transmitted.
 
 --------------------------------------------------------------------------------
@@ -36,4 +36,4 @@ SECTION 5: DISCLAIMER OF WARRANTIES AND LIMITATION OF LIABILITY
 --------------------------------------------------------------------------------
 SECTION 6: GENERAL AND CONTACT
 6.1. If any provision of this agreement is deemed unlawful or unenforceable, the remaining provisions shall continue in full force and effect.
-6.2. For feedback, feature requests, or questions regarding this agreement, please visit the official portal: https://whiteboardfz.pages.dev/
+6.2. For feedback, feature requests, or questions regarding this agreement, please visit the official portal: https://inkfzwb.cv/

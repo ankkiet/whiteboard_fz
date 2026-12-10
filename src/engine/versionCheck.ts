@@ -51,7 +51,8 @@ export function isAiStudioPreviewOrigin(origin: string): boolean {
   return /^https:\/\/ais-(dev|pre)-[^/]+\.run\.app$/i.test(origin);
 }
 
-export const PRODUCTION_UPDATE_ORIGIN = 'https://whiteboardfz.pages.dev';
+export const PRODUCTION_UPDATE_ORIGIN = 'https://inkfzwb.cv';
+export const LEGACY_PRODUCTION_UPDATE_ORIGIN = 'https://whiteboardfz.pages.dev';
 
 /**
  * Builds ordered origin candidates for fetching app-version manifest / bundle.

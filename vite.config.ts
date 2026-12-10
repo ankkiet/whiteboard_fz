@@ -108,7 +108,7 @@ export default defineConfig(() => {
                 nativeVersion: releaseConfig.nativeVersion,
                 minNativeVersion: releaseConfig.minNativeVersion,
                 notes: releaseConfig.notes,
-                updateOrigin: 'https://whiteboardfz.pages.dev',
+                updateOrigin: 'https://inkfzwb.cv',
               };
 
               const versionMetaScript = `<script>window.__BTTM_EMBEDDED_BUILD__=${JSON.stringify(embeddedManifest)};</script>`;
