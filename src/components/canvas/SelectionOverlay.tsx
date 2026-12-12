@@ -13,6 +13,12 @@ import {
   getSelectedGroupRects,
   getSelectedGroupSummary,
 } from '../../engine/groupUtils';
+import {
+  collectSnapTargetRects,
+  computeResizeSmartGuides,
+  DEFAULT_SNAP_THRESHOLD_PX,
+  getNotebookPageReferenceRect,
+} from '../../engine/smartGuides';
 import { BoardElement, Point, Rect, ResizeHandle, ShapeElement } from '../../types/board';
 import { useI18n } from '../../i18n/useI18n';
 import { Group, Lock } from 'lucide-react';
@@ -85,11 +91,21 @@ export const SelectionOverlay: React.FC = () => {
     const startWorld = screenToWorld(e.clientX, e.clientY, store.camera, { left: 0, top: 0 });
     const initialRect: Rect = { ...selectionRect };
     const initialMap = new Map<string, BoardElement>();
+    const unlockedIds: string[] = [];
     for (const el of store.elements) {
       if (store.selectedIds.includes(el.id)) {
         initialMap.set(el.id, el);
+        if (!el.isLocked) {
+          unlockedIds.push(el.id);
+        }
       }
     }
+    const snapTargets = collectSnapTargetRects(
+      store.elements,
+      unlockedIds,
+      store.editingGroupId,
+      initialRect
+    );
     const defaultAspectLock = singleElement?.type === 'image';
     let didResize = false;
 
@@ -102,7 +118,37 @@ export const SelectionOverlay: React.FC = () => {
       const dx = currWorld.x - startWorld.x;
       const dy = currWorld.y - startWorld.y;
       const preserveAspect = defaultAspectLock ? !moveEvent.shiftKey : moveEvent.shiftKey;
-      const nextRect = computeResizedRect(initialRect, handle, dx, dy, preserveAspect);
+      const rawRect = computeResizedRect(initialRect, handle, dx, dy, preserveAspect);
+      let nextRect = rawRect;
+
+      const latest = useBoardStore.getState();
+      if (latest.smartGuidesEnabled && !moveEvent.altKey) {
+        const referenceRects =
+          latest.boardType === 'notebook'
+            ? [getNotebookPageReferenceRect(rawRect, latest.notebookPaperSize)]
+            : undefined;
+        const res = computeResizeSmartGuides({
+          rect: rawRect,
+          initialRect,
+          handle,
+          preserveAspectRatio: preserveAspect,
+          targets: snapTargets,
+          referenceRects,
+          threshold: DEFAULT_SNAP_THRESHOLD_PX / currentCam.zoom,
+        });
+        nextRect = res.rect;
+        if (res.alignmentGuides.length > 0 || res.spacingGuides.length > 0) {
+          latest.setActiveSmartGuides({
+            alignmentGuides: res.alignmentGuides,
+            spacingGuides: res.spacingGuides,
+          });
+        } else if (latest.activeSmartGuides) {
+          latest.setActiveSmartGuides(null);
+        }
+      } else if (latest.activeSmartGuides) {
+        latest.setActiveSmartGuides(null);
+      }
+
       didResize = true;
 
       useBoardStore.getState().setElements(
@@ -119,13 +165,19 @@ export const SelectionOverlay: React.FC = () => {
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      const latest = useBoardStore.getState();
+      if (latest.activeSmartGuides) {
+        latest.setActiveSmartGuides(null);
+      }
       if (didResize) {
-        useBoardStore.getState().commitHistory();
+        latest.commitHistory();
       }
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   // Endpoint drag session for single arrow

@@ -1,5 +1,5 @@
 {
-  "version": "v_fz.1.2.14.4",
+  "version": "v_fz.1.2.14.5",
   "minNativeVersion": "1.2.14",
-  "notes": "Tích hợp tên miền chính thức inkfzwb.cv cho cổng web, cập nhật OTA và tài liệu pháp lý."
+  "notes": "Ẩn bảng đã đồng bộ Google Drive khỏi thư viện cục bộ, bổ sung căn chỉnh thông minh (smart guides) và tối ưu nét bút cho bảng vẽ điện tử."
 }

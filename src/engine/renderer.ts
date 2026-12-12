@@ -26,6 +26,7 @@ export {
   drawLaserTrail,
   drawLassoPolygon,
   drawMarqueeRect,
+  drawSmartGuides,
 } from './renderOverlays';
 
 const strokePathCache = new WeakMap<StrokeElement, { key: string; path: Path2D }>();
@@ -284,7 +285,8 @@ export function drawFreehandPoints(
   isHighlighter: boolean,
   isDarkMode: boolean,
   opacityMultiplier = 1,
-  penStyle?: PenStyle
+  penStyle?: PenStyle,
+  isComplete = true
 ) {
   if (!points || points.length === 0) return;
 
@@ -295,7 +297,7 @@ export function drawFreehandPoints(
     strokeWidth,
     isHighlighter,
     penStyle,
-    true
+    isComplete
   );
   drawSmoothStrokePolygon(ctx, outlinePoints, dotRadius);
   ctx.restore();

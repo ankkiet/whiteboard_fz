@@ -6,6 +6,7 @@ import {
   LocalBoardSort,
   filterAndSortLocalBoards,
   formatLocalBoardTime,
+  getLocalOnlyBoards,
 } from '../../services/localBoardLibrary';
 import { parseWhiteboardPayload } from '../../services/googleDriveUtils';
 import { getBoardTemplates, getBoardTypeLabel } from '../../engine/boardTemplates';
@@ -34,7 +35,8 @@ export const LocalBoardsSection: React.FC<LocalBoardsSectionProps> = ({
   onOpenBoard,
   onBoardOpenedFromLocal,
 }) => {
-  const localBoards = useBoardStore((s) => s.localBoards);
+  const allLocalBoards = useBoardStore((s) => s.localBoards);
+  const localBoards = useMemo(() => getLocalOnlyBoards(allLocalBoards), [allLocalBoards]);
   const activeLocalBoardId = useBoardStore((s) => s.activeLocalBoardId);
   const isLoadingLocalBoards = useBoardStore((s) => s.isLoadingLocalBoards);
   const openLocalBoard = useBoardStore((s) => s.openLocalBoard);

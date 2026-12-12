@@ -58,6 +58,16 @@ export function findLocalBoardByDriveFileId(
   return list.find((item) => item.driveFileId === driveFileId);
 }
 
+export function isDriveLinkedLocalBoard(
+  board: Pick<LocalBoardMeta, 'driveFileId'>
+): boolean {
+  return typeof board.driveFileId === 'string' && board.driveFileId.trim().length > 0;
+}
+
+export function getLocalOnlyBoards(boards: LocalBoardMeta[]): LocalBoardMeta[] {
+  return boards.filter((board) => !isDriveLinkedLocalBoard(board));
+}
+
 export function generateLocalBoardId(): string {
   const ts = Date.now().toString(36);
   const rand = Math.random().toString(36).slice(2, 8);

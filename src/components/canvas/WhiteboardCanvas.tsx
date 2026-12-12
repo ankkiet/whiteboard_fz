@@ -20,6 +20,7 @@ import {
   drawLassoPolygon,
   drawMarqueeRect,
   drawNotebookLayout,
+  drawSmartGuides,
   drawWorldBackgroundPattern,
   getCanvasBackgroundColor,
 } from '../../engine/renderer';
@@ -52,7 +53,21 @@ import {
   getStabilizerConfigForPenStyle,
   StrokeStabilizer,
 } from '../../engine/strokeStabilizer';
-import { BoardElement, LaserPoint, Point, Rect, ShapeElement, ToolType } from '../../types/board';
+import {
+  getTabletTelemetry,
+  isHighFrequencyInput,
+  isStylusEraserAction,
+  recordTabletPointerSample,
+  shouldAcceptPenLiftPoint,
+} from '../../engine/tabletInput';
+import {
+  collectSnapTargetRects,
+  computeMoveSmartGuides,
+  computeResizeSmartGuides,
+  DEFAULT_SNAP_THRESHOLD_PX,
+  getNotebookPageReferenceRect,
+} from '../../engine/smartGuides';
+import { BoardElement, LaserPoint, Point, Rect, ResizeHandle, ShapeElement, ToolType } from '../../types/board';
 import { useI18n } from '../../i18n/useI18n';
 import { useCanvasKeyboard } from './useCanvasKeyboard';
 import { useCanvasWheel } from './useCanvasWheel';
@@ -93,6 +108,8 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
   const selectedIds = useBoardStore((s) => s.selectedIds);
   const editingElementId = useBoardStore((s) => s.editingElementId);
   const assets = useBoardStore((s) => s.assets);
+  const smartGuidesEnabled = useBoardStore((s) => s.smartGuidesEnabled);
+  const activeSmartGuides = useBoardStore((s) => s.activeSmartGuides);
 
   const [viewportSize, setViewportSize] = useState({ width: 1280, height: 800 });
   const [isPanning, setIsPanning] = useState(false);
@@ -115,6 +132,8 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
   const panOriginRef = useRef<Point>({ x: 0, y: 0 });
   const interactionStartWorldRef = useRef<Point>({ x: 0, y: 0 });
   const dragInitialElementsRef = useRef<Map<string, BoardElement>>(new Map());
+  const dragInitialRectRef = useRef<Rect | null>(null);
+  const dragSnapTargetsRef = useRef<Rect[]>([]);
   const didDragMoveRef = useRef(false);
 
   const activeStrokeRef = useRef<[number, number, number][]>([]);
@@ -151,6 +170,10 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
   const activePointerIdRef = useRef<number | null>(null);
   const activePointerTypeRef = useRef<string | null>(null);
   const lastPenActiveTimeRef = useRef<number>(0);
+  const stylusEraserOverrideRef = useRef<boolean>(false);
+  const predictedPointsRef = useRef<[number, number, number][]>([]);
+  const lastRawUpdateTimeRef = useRef<number>(0);
+  const lastDrawSampleTimestampRef = useRef<number>(0);
 
   const isInteractionIdle = useCallback(() => modeRef.current === 'idle', []);
   const isPanningMode = useCallback(() => modeRef.current === 'pan', []);
@@ -377,15 +400,20 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       activeStrokeRef.current.length > 0 &&
       (state.currentTool === 'pen' || state.currentTool === 'highlighter')
     ) {
+      const previewPoints =
+        predictedPointsRef.current.length > 0
+          ? [...activeStrokeRef.current, ...predictedPointsRef.current]
+          : activeStrokeRef.current;
       drawFreehandPoints(
         ctx,
-        activeStrokeRef.current,
+        previewPoints,
         state.currentTool === 'highlighter' ? state.highlighterColor : state.color,
         state.strokeWidth,
         state.currentTool === 'highlighter',
         state.isDarkMode,
         state.currentTool === 'pen' ? state.strokeOpacity : 1,
-        state.currentTool === 'pen' ? state.penStyle : undefined
+        state.currentTool === 'pen' ? state.penStyle : undefined,
+        false
       );
     }
 
@@ -410,6 +438,10 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
 
     if (laserPointsRef.current.length > 0) {
       drawLaserTrail(ctx, laserPointsRef.current, Date.now(), state.camera.zoom);
+    }
+
+    if (state.activeSmartGuides) {
+      drawSmartGuides(ctx, state.activeSmartGuides, state.camera.zoom, state.isDarkMode);
     }
 
     ctx.restore();
@@ -518,6 +550,7 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     currentTool,
     eraserMode,
     eraserSize,
+    activeSmartGuides,
     renderTick,
   ]);
 
@@ -528,6 +561,132 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       drawFrame();
     });
   }, [drawFrame]);
+
+  const ingestDrawSamples = useCallback(
+    (nativeEvent: PointerEvent, isRawUpdate: boolean) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      if (modeRef.current !== 'draw') return;
+      if (activePointerIdRef.current !== null && nativeEvent.pointerId !== activePointerIdRef.current) {
+        return;
+      }
+      if (autoSnappedShapeRef.current || nativeEvent.shiftKey) return;
+
+      const now = performance.now();
+      if (isRawUpdate) {
+        lastRawUpdateTimeRef.current = now;
+      }
+
+      const store = useBoardStore.getState();
+      const rect = canvas.getBoundingClientRect();
+      const isNotebook = store.boardType === 'notebook';
+      const notebookConfig = isNotebook ? getNotebookConfig(store.notebookPaperSize) : null;
+      const hasVirtualEdge =
+        store.currentTool === 'pen' &&
+        (store.virtualTools.ruler.active || store.virtualTools.setSquare.active);
+      const snapThresh = 16 / store.camera.zoom;
+
+      strokeStabilizerRef.current.updateConfig({
+        bypassSpatial: hasVirtualEdge || store.stabilizerLevel === 'off',
+      });
+
+      const pts = activeStrokeRef.current;
+      const minStep = 0.75 / store.camera.zoom;
+      let added = false;
+
+      if (isRawUpdate || now - lastRawUpdateTimeRef.current >= 80) {
+        const coalesced = nativeEvent.getCoalescedEvents?.();
+        const samples = coalesced && coalesced.length > 0 ? coalesced : [nativeEvent];
+
+        for (const sample of samples) {
+          const sampleTs = sample.timeStamp || performance.now();
+          if (sampleTs < lastDrawSampleTimestampRef.current) continue;
+          lastDrawSampleTimestampRef.current = sampleTs;
+
+          recordTabletPointerSample({
+            pointerType: sample.pointerType,
+            pressure: sample.pointerType === 'pen' ? sample.pressure : 0.5,
+            tiltX: sample.tiltX,
+            tiltY: sample.tiltY,
+            timestampMs: sampleTs,
+          });
+
+          const rawWorld = screenToWorld(sample.clientX, sample.clientY, store.camera, rect);
+          let sampleWorld = hasVirtualEdge
+            ? snapPointToVirtualToolEdge(rawWorld, store.virtualTools, snapThresh).point
+            : rawWorld;
+          if (!Number.isFinite(sampleWorld.x) || !Number.isFinite(sampleWorld.y)) continue;
+          if (notebookConfig) {
+            sampleWorld = clampPointToNotebookMargins(sampleWorld, notebookConfig);
+          }
+          const stabilized = strokeStabilizerRef.current.process({
+            x: sampleWorld.x,
+            y: sampleWorld.y,
+            pressure: sample.pointerType === 'pen' ? sample.pressure : 0.5,
+            pointerType: sample.pointerType,
+            timestampMs: sampleTs,
+            zoom: store.camera.zoom,
+          });
+          const last = pts[pts.length - 1];
+          if (!last || Math.hypot(stabilized[0] - last[0], stabilized[1] - last[1]) >= minStep) {
+            pts.push(stabilized);
+            brushCursorWorldRef.current = { x: stabilized[0], y: stabilized[1] };
+            added = true;
+          }
+        }
+      }
+
+      if (!hasVirtualEdge && store.currentTool === 'pen' && pts.length >= 2) {
+        const predEvents = (
+          nativeEvent as PointerEvent & { getPredictedEvents?: () => PointerEvent[] }
+        ).getPredictedEvents?.();
+        if (predEvents && predEvents.length > 0) {
+          const nextPredicted: [number, number, number][] = [];
+          let anchor = pts[pts.length - 1];
+          const maxPredCount = Math.min(2, predEvents.length);
+          for (let i = 0; i < maxPredCount; i++) {
+            const pred = predEvents[i];
+            let predWorld = screenToWorld(pred.clientX, pred.clientY, store.camera, rect);
+            if (!Number.isFinite(predWorld.x) || !Number.isFinite(predWorld.y)) break;
+            if (notebookConfig) {
+              predWorld = clampPointToNotebookMargins(predWorld, notebookConfig);
+            }
+            const distScreen = Math.hypot(predWorld.x - anchor[0], predWorld.y - anchor[1]) * store.camera.zoom;
+            const maxStepScreen = i === 0 ? 32 : 20;
+            if (distScreen <= 0.5 || distScreen > maxStepScreen) break;
+            const pt: [number, number, number] = [predWorld.x, predWorld.y, anchor[2]];
+            nextPredicted.push(pt);
+            anchor = pt;
+          }
+          predictedPointsRef.current = nextPredicted;
+        } else {
+          predictedPointsRef.current = [];
+        }
+      } else {
+        predictedPointsRef.current = [];
+      }
+
+      if (added || (!isRawUpdate && predictedPointsRef.current.length > 0)) {
+        requestRedraw();
+      }
+    },
+    [requestRedraw]
+  );
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onRawUpdate = (ev: Event) => {
+      const pe = ev as PointerEvent;
+      if (modeRef.current === 'draw' && pe.pointerId === activePointerIdRef.current) {
+        ingestDrawSamples(pe, true);
+      }
+    };
+    canvas.addEventListener('pointerrawupdate', onRawUpdate);
+    return () => {
+      canvas.removeEventListener('pointerrawupdate', onRawUpdate);
+    };
+  }, [ingestDrawSamples]);
 
   useEffect(() => {
     return () => {
@@ -597,6 +756,9 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       if (holdToShapeTimerRef.current !== null) {
         window.clearTimeout(holdToShapeTimerRef.current);
       }
+      if (useBoardStore.getState().activeSmartGuides) {
+        useBoardStore.getState().setActiveSmartGuides(null);
+      }
     };
   }, []);
 
@@ -644,8 +806,61 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
 
     const rect = canvas.getBoundingClientRect();
     const worldPos = screenToWorld(e.clientX, e.clientY, store.camera, rect);
+    const isStylusEraser = isStylusEraserAction(e);
+
+    recordTabletPointerSample({
+      pointerType: e.pointerType,
+      pressure: e.pointerType === 'pen' ? e.pressure : 0.5,
+      tiltX: e.tiltX,
+      tiltY: e.tiltY,
+      timestampMs: e.timeStamp || performance.now(),
+      isHardwareEraser: isStylusEraser,
+    });
 
     canvas.setPointerCapture(e.pointerId);
+
+    const startEraserSession = () => {
+      if (store.eraserMode === 'area') {
+        modeRef.current = 'area-eraser';
+        lastAreaEraserPosRef.current = worldPos;
+        eraserCursorWorldRef.current = worldPos;
+        areaErasedDirtyRef.current = false;
+        dynamicEraserRef.current = stepDynamicEraserState(
+          createDynamicEraserState(store.eraserSize),
+          { x: e.clientX, y: e.clientY },
+          performance.now(),
+          store.eraserSize
+        );
+        canvas.setAttribute('data-eraser-active-size', String(Math.round(store.eraserSize)));
+        const res = eraseElementsInArea(
+          store.elements,
+          worldPos,
+          worldPos,
+          dynamicEraserRef.current.currentSize / 2,
+          () => `el_${Math.random().toString(36).slice(2, 10)}`
+        );
+        if (res.changed) {
+          store.setElements(res.elements, false);
+          areaErasedDirtyRef.current = true;
+        }
+        drawFrame();
+        return;
+      }
+
+      modeRef.current = 'eraser';
+      eraserTrailRef.current = [worldPos];
+      erasingIdsRef.current = new Set();
+      for (const el of store.elements) {
+        if (el.isLocked) continue;
+        if (store.eraserFilter === 'ink-only' && el.type !== 'stroke' && el.type !== 'highlighter') {
+          continue;
+        }
+        if (isPointInElement(worldPos, el, 10 / store.camera.zoom)) {
+          erasingIdsRef.current.add(el.id);
+        }
+      }
+      drawFrame();
+    };
 
     const isPenOnlyTouchPan =
       store.penOnlyMode &&
@@ -668,6 +883,16 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       panOriginRef.current = { x: e.clientX - store.camera.x, y: e.clientY - store.camera.y };
       return;
     }
+
+    if (isStylusEraser) {
+      stylusEraserOverrideRef.current = true;
+      if (store.editingElementId) {
+        store.setEditingElementId(null);
+      }
+      startEraserSession();
+      return;
+    }
+    stylusEraserOverrideRef.current = false;
 
     if (e.button !== 0) return;
 
@@ -720,6 +945,8 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       staticLayerValidRef.current = false;
       autoSnappedShapeRef.current = null;
       autoSnappedHighlighterLineRef.current = false;
+      predictedPointsRef.current = [];
+      lastDrawSampleTimestampRef.current = e.timeStamp || performance.now();
       clearHoldToShapeTimer();
       const isHighlighter = store.currentTool === 'highlighter';
       const hasVirtualEdge =
@@ -730,10 +957,20 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       if (store.boardType === 'notebook') {
         snappedStart = clampPointToNotebookMargins(snappedStart, getNotebookConfig(store.notebookPaperSize));
       }
-      const baseConfig = getStabilizerConfigForPenStyle(store.penStyle, isHighlighter);
+      const highFreqBoost = isHighFrequencyInput(getTabletTelemetry().estimatedHz);
+      const baseConfig = getStabilizerConfigForPenStyle(
+        store.penStyle,
+        isHighlighter,
+        store.stabilizerLevel,
+        {
+          highFreqBoost,
+          pressureSensitivity: store.pressureSensitivity,
+          pressureCalibration: store.pressureCalibration,
+        }
+      );
       strokeStabilizerRef.current.reset({
         ...baseConfig,
-        bypassSpatial: hasVirtualEdge,
+        bypassSpatial: hasVirtualEdge || Boolean(baseConfig.bypassSpatial),
       });
       const startPt = strokeStabilizerRef.current.process({
         x: snappedStart.x,
@@ -756,46 +993,7 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     }
 
     if (store.currentTool === 'eraser') {
-      if (store.eraserMode === 'area') {
-        modeRef.current = 'area-eraser';
-        lastAreaEraserPosRef.current = worldPos;
-        eraserCursorWorldRef.current = worldPos;
-        areaErasedDirtyRef.current = false;
-        dynamicEraserRef.current = stepDynamicEraserState(
-          createDynamicEraserState(store.eraserSize),
-          { x: e.clientX, y: e.clientY },
-          performance.now(),
-          store.eraserSize
-        );
-        canvas.setAttribute('data-eraser-active-size', String(Math.round(store.eraserSize)));
-        const res = eraseElementsInArea(
-          store.elements,
-          worldPos,
-          worldPos,
-          dynamicEraserRef.current.currentSize / 2,
-          () => `el_${Math.random().toString(36).slice(2, 10)}`
-        );
-        if (res.changed) {
-          store.setElements(res.elements, false);
-          areaErasedDirtyRef.current = true;
-        }
-        drawFrame();
-        return;
-      }
-
-      modeRef.current = 'eraser';
-      eraserTrailRef.current = [worldPos];
-      erasingIdsRef.current = new Set();
-      for (const el of store.elements) {
-        if (el.isLocked) continue;
-        if (store.eraserFilter === 'ink-only' && el.type !== 'stroke' && el.type !== 'highlighter') {
-          continue;
-        }
-        if (isPointInElement(worldPos, el, 10 / store.camera.zoom)) {
-          erasingIdsRef.current.add(el.id);
-        }
-      }
-      drawFrame();
+      startEraserSession();
       return;
     }
 
@@ -812,6 +1010,21 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
         ? clampPointToNotebookMargins(worldPos, getNotebookConfig(store.notebookPaperSize))
         : worldPos;
       interactionStartWorldRef.current = shapeStart;
+      if (
+        store.currentTool === 'rectangle' ||
+        store.currentTool === 'ellipse' ||
+        store.currentTool === 'diamond' ||
+        store.currentTool === 'triangle'
+      ) {
+        dragSnapTargetsRef.current = collectSnapTargetRects(
+          store.elements,
+          [],
+          store.editingGroupId,
+          { x: shapeStart.x, y: shapeStart.y, width: 1, height: 1 }
+        );
+      } else {
+        dragSnapTargetsRef.current = [];
+      }
       const maxZ = store.elements.reduce((max, el) => Math.max(max, el.zIndex || 0), 0);
       const isLineLike = store.currentTool === 'arrow' || store.currentTool === 'line';
       activeShapeRef.current = {
@@ -943,12 +1156,22 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
         didDragMoveRef.current = false;
 
         const snapshot = new Map<string, BoardElement>();
+        const unlockedIds: string[] = [];
         for (const el of store.elements) {
           if (nextSelected.includes(el.id)) {
             snapshot.set(el.id, el);
+            if (!el.isLocked) {
+              unlockedIds.push(el.id);
+            }
           }
         }
         dragInitialElementsRef.current = snapshot;
+        const initialRect = getSelectionRect(store.elements, unlockedIds);
+        dragInitialRectRef.current = initialRect;
+        dragSnapTargetsRef.current =
+          unlockedIds.length > 0
+            ? collectSnapTargetRects(store.elements, unlockedIds, store.editingGroupId, initialRect)
+            : [];
       } else {
         if (!e.shiftKey) {
           store.setEditingGroupId(null);
@@ -975,12 +1198,22 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
         interactionStartWorldRef.current = worldPos;
         didDragMoveRef.current = false;
         const snapshot = new Map<string, BoardElement>();
+        const unlockedIds: string[] = [];
         for (const el of store.elements) {
           if (store.selectedIds.includes(el.id)) {
             snapshot.set(el.id, el);
+            if (!el.isLocked) {
+              unlockedIds.push(el.id);
+            }
           }
         }
         dragInitialElementsRef.current = snapshot;
+        const initialRect = getSelectionRect(store.elements, unlockedIds);
+        dragInitialRectRef.current = initialRect;
+        dragSnapTargetsRef.current =
+          unlockedIds.length > 0
+            ? collectSnapTargetRects(store.elements, unlockedIds, store.editingGroupId, initialRect)
+            : [];
       } else {
         if (!e.shiftKey) {
           store.setEditingGroupId(null);
@@ -1013,6 +1246,14 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     const worldPos = screenToWorld(e.clientX, e.clientY, store.camera, rect);
 
     if (mode === 'idle') {
+      recordTabletPointerSample({
+        pointerType: e.pointerType,
+        pressure: e.pointerType === 'pen' ? e.pressure : 0.5,
+        tiltX: e.tiltX,
+        tiltY: e.tiltY,
+        timestampMs: e.timeStamp || performance.now(),
+        isHardwareEraser: isStylusEraserAction(e),
+      });
       syncIdleCursorOverlay(e.clientX, e.clientY);
       return;
     }
@@ -1051,6 +1292,7 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       const notebookConfig = isNotebook ? getNotebookConfig(store.notebookPaperSize) : null;
 
       if (autoSnappedShapeRef.current) {
+        predictedPointsRef.current = [];
         if (autoSnappedShapeRef.current.type === 'line' && autoSnappedShapeRef.current.startPoint) {
           const start = autoSnappedShapeRef.current.startPoint;
           const endWorld = notebookConfig
@@ -1071,6 +1313,7 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       }
 
       if (e.shiftKey && drawStartPointRef.current) {
+        predictedPointsRef.current = [];
         clearHoldToShapeTimer();
         const startPt = drawStartPointRef.current;
         let lineEnd = worldPos;
@@ -1098,7 +1341,6 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
         store.currentTool === 'pen' &&
         (store.virtualTools.ruler.active || store.virtualTools.setSquare.active);
       const snapThresh = 16 / store.camera.zoom;
-      strokeStabilizerRef.current.updateConfig({ bypassSpatial: hasVirtualEdge });
 
       let rawCursorWorld = hasVirtualEdge
         ? snapPointToVirtualToolEdge(worldPos, store.virtualTools, snapThresh).point
@@ -1108,43 +1350,10 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
       }
       brushCursorWorldRef.current = rawCursorWorld;
 
-      const pts = activeStrokeRef.current;
-      const minStep = 0.75 / store.camera.zoom;
-      const coalesced = e.nativeEvent.getCoalescedEvents?.();
-      const samples = coalesced && coalesced.length > 0 ? coalesced : [e.nativeEvent];
-      let added = false;
-
-      for (const sample of samples) {
-        const rawWorld = screenToWorld(sample.clientX, sample.clientY, store.camera, rect);
-        let sampleWorld = hasVirtualEdge
-          ? snapPointToVirtualToolEdge(rawWorld, store.virtualTools, snapThresh).point
-          : rawWorld;
-        if (!Number.isFinite(sampleWorld.x) || !Number.isFinite(sampleWorld.y)) continue;
-        if (notebookConfig) {
-          sampleWorld = clampPointToNotebookMargins(sampleWorld, notebookConfig);
-        }
-        const stabilized = strokeStabilizerRef.current.process({
-          x: sampleWorld.x,
-          y: sampleWorld.y,
-          pressure: sample.pointerType === 'pen' ? sample.pressure : 0.5,
-          pointerType: sample.pointerType,
-          timestampMs: sample.timeStamp || performance.now(),
-          zoom: store.camera.zoom,
-        });
-        const last = pts[pts.length - 1];
-        if (!last || Math.hypot(stabilized[0] - last[0], stabilized[1] - last[1]) >= minStep) {
-          pts.push(stabilized);
-          brushCursorWorldRef.current = { x: stabilized[0], y: stabilized[1] };
-          added = true;
-        }
-      }
+      ingestDrawSamples(e.nativeEvent, false);
 
       if (!hasVirtualEdge) {
         scheduleHoldToShapeCheck(e.clientX, e.clientY);
-      }
-
-      if (added) {
-        requestRedraw();
       }
       return;
     }
@@ -1221,12 +1430,50 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
           endPoint: end,
         };
       } else {
-        activeShapeRef.current = {
-          ...activeShapeRef.current,
+        const rawRect: Rect = {
           x: Math.min(start.x, end.x),
           y: Math.min(start.y, end.y),
           width: Math.abs(end.x - start.x),
           height: Math.abs(end.y - start.y),
+        };
+        let nextRect = rawRect;
+
+        if (store.smartGuidesEnabled && !e.altKey && (rawRect.width > 4 || rawRect.height > 4)) {
+          const handle = `${end.y >= start.y ? 's' : 'n'}${end.x >= start.x ? 'e' : 'w'}` as ResizeHandle;
+          const referenceRects =
+            store.boardType === 'notebook'
+              ? [getNotebookPageReferenceRect(rawRect, store.notebookPaperSize)]
+              : undefined;
+          const res = computeResizeSmartGuides({
+            rect: rawRect,
+            initialRect: { x: start.x, y: start.y, width: 0, height: 0 },
+            handle,
+            preserveAspectRatio: e.shiftKey,
+            aspectRatio: 1,
+            targets: dragSnapTargetsRef.current,
+            referenceRects,
+            threshold: DEFAULT_SNAP_THRESHOLD_PX / store.camera.zoom,
+            minSize: 0,
+          });
+          nextRect = res.rect;
+          if (res.alignmentGuides.length > 0 || res.spacingGuides.length > 0) {
+            store.setActiveSmartGuides({
+              alignmentGuides: res.alignmentGuides,
+              spacingGuides: res.spacingGuides,
+            });
+          } else if (store.activeSmartGuides) {
+            store.setActiveSmartGuides(null);
+          }
+        } else if (store.activeSmartGuides) {
+          store.setActiveSmartGuides(null);
+        }
+
+        activeShapeRef.current = {
+          ...activeShapeRef.current,
+          x: nextRect.x,
+          y: nextRect.y,
+          width: nextRect.width,
+          height: nextRect.height,
         };
       }
       requestRedraw();
@@ -1234,20 +1481,56 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     }
 
     if (mode === 'drag-select') {
-      const dx = worldPos.x - interactionStartWorldRef.current.x;
-      const dy = worldPos.y - interactionStartWorldRef.current.y;
-      if (Math.hypot(dx, dy) > 1.5 / store.camera.zoom) {
+      const rawDx = worldPos.x - interactionStartWorldRef.current.x;
+      const rawDy = worldPos.y - interactionStartWorldRef.current.y;
+      if (Math.hypot(rawDx, rawDy) > 1.5 / store.camera.zoom) {
         didDragMoveRef.current = true;
       }
       const initialMap = dragInitialElementsRef.current;
       if (initialMap.size === 0) return;
+
+      let appliedDx = rawDx;
+      let appliedDy = rawDy;
+      const initialRect = dragInitialRectRef.current;
+
+      if (didDragMoveRef.current && store.smartGuidesEnabled && !e.altKey && initialRect) {
+        const tentativeRect: Rect = {
+          x: initialRect.x + rawDx,
+          y: initialRect.y + rawDy,
+          width: initialRect.width,
+          height: initialRect.height,
+        };
+        const referenceRects =
+          store.boardType === 'notebook'
+            ? [getNotebookPageReferenceRect(tentativeRect, store.notebookPaperSize)]
+            : undefined;
+        const res = computeMoveSmartGuides({
+          movingRect: tentativeRect,
+          targets: dragSnapTargetsRef.current,
+          referenceRects,
+          threshold: DEFAULT_SNAP_THRESHOLD_PX / store.camera.zoom,
+        });
+        appliedDx = rawDx + res.dx;
+        appliedDy = rawDy + res.dy;
+
+        if (res.alignmentGuides.length > 0 || res.spacingGuides.length > 0) {
+          store.setActiveSmartGuides({
+            alignmentGuides: res.alignmentGuides,
+            spacingGuides: res.spacingGuides,
+          });
+        } else if (store.activeSmartGuides) {
+          store.setActiveSmartGuides(null);
+        }
+      } else if (store.activeSmartGuides) {
+        store.setActiveSmartGuides(null);
+      }
 
       store.setElements(
         (prev) =>
           prev.map((el) => {
             const orig = initialMap.get(el.id);
             if (!orig || orig.isLocked) return el;
-            return translateElement(orig, dx, dy);
+            return translateElement(orig, appliedDx, appliedDy);
           }),
         false
       );
@@ -1295,6 +1578,8 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     }
     activePointerIdRef.current = null;
     activePointerTypeRef.current = null;
+    stylusEraserOverrideRef.current = false;
+    predictedPointsRef.current = [];
     setCursorDrawingState(false);
     if (e.pointerType === 'pen') {
       lastPenActiveTimeRef.current = Date.now();
@@ -1377,8 +1662,28 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
             );
           }
           const last = pts[pts.length - 1];
-          if (Math.hypot(endWorld.x - last[0], endWorld.y - last[1]) >= 0.4 / store.camera.zoom) {
-            pts.push([endWorld.x, endWorld.y, last[2]]);
+          const rawPressure = e.pointerType === 'pen' ? e.pressure : 0.5;
+          if (
+            shouldAcceptPenLiftPoint({
+              lastPoint: last,
+              endWorld,
+              zoom: store.camera.zoom,
+              pointerType: e.pointerType,
+              rawPressure,
+              prevDir: strokeStabilizerRef.current.getLastDirection(),
+            })
+          ) {
+            const finalPt = strokeStabilizerRef.current.process({
+              x: endWorld.x,
+              y: endWorld.y,
+              pressure: e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : last[2],
+              pointerType: e.pointerType,
+              timestampMs: e.timeStamp || performance.now(),
+              zoom: store.camera.zoom,
+            });
+            if (Math.hypot(finalPt[0] - last[0], finalPt[1] - last[1]) >= 0.4 / store.camera.zoom) {
+              pts.push(finalPt);
+            }
           }
         }
       }
@@ -1446,6 +1751,10 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
     }
 
     if (mode === 'shape') {
+      dragSnapTargetsRef.current = [];
+      if (store.activeSmartGuides) {
+        store.setActiveSmartGuides(null);
+      }
       const shape = activeShapeRef.current;
       activeShapeRef.current = null;
       if (shape) {
@@ -1466,6 +1775,11 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
 
     if (mode === 'drag-select') {
       dragInitialElementsRef.current.clear();
+      dragInitialRectRef.current = null;
+      dragSnapTargetsRef.current = [];
+      if (store.activeSmartGuides) {
+        store.setActiveSmartGuides(null);
+      }
       if (didDragMoveRef.current) {
         store.commitHistory();
       }
@@ -1612,6 +1926,8 @@ export const WhiteboardCanvas: React.FC<WhiteboardCanvasProps> = ({
         data-zoom={Math.round(camera.zoom * 100)}
         data-camera-x={Math.round(camera.x)}
         data-camera-y={Math.round(camera.y)}
+        data-smart-guides={smartGuidesEnabled ? 'on' : 'off'}
+        data-smart-guides-active={activeSmartGuides ? 'true' : 'false'}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}

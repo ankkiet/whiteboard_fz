@@ -1,5 +1,6 @@
 import { LaserPoint, Point, Rect } from '../types/board';
 import { drawRoundedRectPath, resolveColor } from './renderBackground';
+import { ActiveSmartGuides } from './smartGuides';
 
 export function drawEraserTrail(ctx: CanvasRenderingContext2D, points: Point[], zoom: number) {
   if (points.length < 2) return;
@@ -204,6 +205,137 @@ export function drawLaserTrail(
     ctx.fillStyle = `rgba(255, 255, 255, ${headAlpha})`;
     ctx.shadowBlur = 0;
     ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+export function drawSmartGuides(
+  ctx: CanvasRenderingContext2D,
+  guides: ActiveSmartGuides,
+  zoom: number,
+  isDarkMode: boolean
+): void {
+  const { alignmentGuides, spacingGuides } = guides;
+  if (alignmentGuides.length === 0 && spacingGuides.length === 0) return;
+
+  const z = Math.max(zoom, 0.05);
+  const lineColor = isDarkMode ? '#fb7185' : '#f43f5e';
+  const pillBg = isDarkMode ? '#e11d48' : '#f43f5e';
+  const pillText = '#ffffff';
+
+  ctx.save();
+  ctx.strokeStyle = lineColor;
+  ctx.fillStyle = lineColor;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 1. Alignment dashed guide lines + intersection x markers
+  if (alignmentGuides.length > 0) {
+    const overshoot = 10 / z;
+    const crossRadius = 3 / z;
+
+    for (const guide of alignmentGuides) {
+      ctx.save();
+      ctx.lineWidth = 1.15 / z;
+      ctx.setLineDash([5 / z, 3.5 / z]);
+      ctx.beginPath();
+      if (guide.axis === 'x') {
+        ctx.moveTo(guide.position, guide.from - overshoot);
+        ctx.lineTo(guide.position, guide.to + overshoot);
+      } else {
+        ctx.moveTo(guide.from - overshoot, guide.position);
+        ctx.lineTo(guide.to + overshoot, guide.position);
+      }
+      ctx.stroke();
+
+      if (guide.points.length > 0) {
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1.15 / z;
+        ctx.beginPath();
+        for (const pt of guide.points) {
+          ctx.moveTo(pt.x - crossRadius, pt.y - crossRadius);
+          ctx.lineTo(pt.x + crossRadius, pt.y + crossRadius);
+          ctx.moveTo(pt.x + crossRadius, pt.y - crossRadius);
+          ctx.lineTo(pt.x - crossRadius, pt.y + crossRadius);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // 2. Equal-spacing dimension lines + distance pills
+  if (spacingGuides.length > 0) {
+    const tickHalf = 4.5 / z;
+    for (const sg of spacingGuides) {
+      const labelText = String(Math.round(sg.distance));
+
+      for (const seg of sg.segments) {
+        ctx.save();
+        ctx.strokeStyle = lineColor;
+        ctx.lineWidth = 1.2 / z;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        if (sg.axis === 'x') {
+          ctx.moveTo(seg.from, seg.crossPos);
+          ctx.lineTo(seg.to, seg.crossPos);
+          ctx.moveTo(seg.from, seg.crossPos - tickHalf);
+          ctx.lineTo(seg.from, seg.crossPos + tickHalf);
+          ctx.moveTo(seg.to, seg.crossPos - tickHalf);
+          ctx.lineTo(seg.to, seg.crossPos + tickHalf);
+        } else {
+          ctx.moveTo(seg.crossPos, seg.from);
+          ctx.lineTo(seg.crossPos, seg.to);
+          ctx.moveTo(seg.crossPos - tickHalf, seg.from);
+          ctx.lineTo(seg.crossPos + tickHalf, seg.from);
+          ctx.moveTo(seg.crossPos - tickHalf, seg.to);
+          ctx.lineTo(seg.crossPos + tickHalf, seg.to);
+        }
+        ctx.stroke();
+
+        const gapScreenLen = Math.abs(seg.to - seg.from) * z;
+        if (gapScreenLen >= 10) {
+          const midWorld = (seg.from + seg.to) / 2;
+          const midX = sg.axis === 'x' ? midWorld : seg.crossPos;
+          const midY = sg.axis === 'x' ? seg.crossPos : midWorld;
+
+          ctx.translate(midX, midY);
+          ctx.scale(1 / z, 1 / z);
+
+          ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+          const textWidth = ctx.measureText(labelText).width;
+          const pillW = Math.max(18, Math.ceil(textWidth + 10));
+          const pillH = 16;
+
+          let offsetX = 0;
+          let offsetY = 0;
+          if (sg.axis === 'x' && gapScreenLen < 34) {
+            offsetY = -14;
+          } else if (sg.axis === 'y' && gapScreenLen < 24) {
+            offsetX = pillW / 2 + 10;
+          }
+
+          drawRoundedRectPath(
+            ctx,
+            offsetX - pillW / 2,
+            offsetY - pillH / 2,
+            pillW,
+            pillH,
+            4
+          );
+          ctx.fillStyle = pillBg;
+          ctx.fill();
+
+          ctx.fillStyle = pillText;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(labelText, offsetX, offsetY + 0.5);
+        }
+
+        ctx.restore();
+      }
+    }
   }
 
   ctx.restore();

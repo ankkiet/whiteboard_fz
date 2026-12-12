@@ -6,6 +6,11 @@ import {
   savePaperBackgroundPreference,
 } from '../engine/renderBackground';
 import { getBoardTemplate, isDefaultBoardTitle } from '../engine/boardTemplates';
+import {
+  readSavedSmartGuidesEnabled,
+  saveSmartGuidesEnabledPreference,
+} from '../engine/smartGuides';
+import { readSavedTabletSettings, saveTabletSettings } from '../engine/tabletInput';
 import { getAppLanguage, setAppLanguageState, tr } from '../i18n';
 import { BoardState, uid } from './boardStoreTypes';
 import { createElementsSlice } from './slices/elementsSlice';
@@ -13,6 +18,8 @@ import { createMathToolsSlice } from './slices/mathToolsSlice';
 import { createPersistenceSlice } from './slices/persistenceSlice';
 
 export type { BoardState, PinnedProblemState } from './boardStoreTypes';
+
+const initialTabletSettings = readSavedTabletSettings();
 
 export const useBoardStore = create<BoardState>()((set, get, api) => ({
   // Core board metadata, tools, camera, theme & toasts
@@ -22,6 +29,11 @@ export const useBoardStore = create<BoardState>()((set, get, api) => ({
   penStyle: 'ballpoint',
   penOnlyMode: false,
   autoShapeEnabled: true,
+  smartGuidesEnabled: readSavedSmartGuidesEnabled(),
+  activeSmartGuides: null,
+  stabilizerLevel: initialTabletSettings.stabilizerLevel,
+  pressureSensitivity: initialTabletSettings.pressureSensitivity,
+  pressureCalibration: initialTabletSettings.pressureCalibration,
   color: '#1e293b',
   highlighterColor: '#fde047',
   fillColor: 'transparent',
@@ -69,12 +81,48 @@ export const useBoardStore = create<BoardState>()((set, get, api) => ({
         editingElementId: null,
         editingGroupId: isSelectionTool ? state.editingGroupId : null,
         selectedIds: isSelectionTool ? state.selectedIds : [],
+        activeSmartGuides: null,
       };
     }),
 
   setPenStyle: (penStyle) => set({ penStyle }),
   setPenOnlyMode: (penOnlyMode) => set({ penOnlyMode }),
   setAutoShapeEnabled: (autoShapeEnabled) => set({ autoShapeEnabled }),
+  setSmartGuidesEnabled: (smartGuidesEnabled) => {
+    saveSmartGuidesEnabledPreference(smartGuidesEnabled);
+    set((state) => ({
+      smartGuidesEnabled,
+      activeSmartGuides: smartGuidesEnabled ? state.activeSmartGuides : null,
+    }));
+  },
+  setActiveSmartGuides: (activeSmartGuides) => set({ activeSmartGuides }),
+  setStabilizerLevel: (stabilizerLevel) => {
+    set({ stabilizerLevel });
+    const state = get();
+    saveTabletSettings({
+      stabilizerLevel,
+      pressureSensitivity: state.pressureSensitivity,
+      pressureCalibration: state.pressureCalibration,
+    });
+  },
+  setPressureSensitivity: (pressureSensitivity) => {
+    set({ pressureSensitivity });
+    const state = get();
+    saveTabletSettings({
+      stabilizerLevel: state.stabilizerLevel,
+      pressureSensitivity,
+      pressureCalibration: state.pressureCalibration,
+    });
+  },
+  setPressureCalibration: (pressureCalibration) => {
+    set({ pressureCalibration });
+    const state = get();
+    saveTabletSettings({
+      stabilizerLevel: state.stabilizerLevel,
+      pressureSensitivity: state.pressureSensitivity,
+      pressureCalibration,
+    });
+  },
   setColor: (color) => set({ color }),
   setHighlighterColor: (highlighterColor) => set({ highlighterColor }),
   setFillColor: (fillColor) => set({ fillColor }),

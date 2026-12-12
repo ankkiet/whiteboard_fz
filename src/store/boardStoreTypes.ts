@@ -26,6 +26,12 @@ import { getBoardTemplate } from '../engine/boardTemplates';
 import { VirtualGeometryToolsState } from '../engine/mathCurriculum';
 import { getSafeMathViewport } from '../engine/mathViewport';
 import { getNotebookConfig, getNotebookFitCamera } from '../engine/notebookEngine';
+import { ActiveSmartGuides } from '../engine/smartGuides';
+import {
+  PressureCalibration,
+  PressureSensitivity,
+  StabilizerLevel,
+} from '../engine/tabletInput';
 
 export interface PinnedProblemState {
   text: string;
@@ -140,6 +146,11 @@ export interface BoardState {
   penStyle: PenStyle;
   penOnlyMode: boolean;
   autoShapeEnabled: boolean;
+  smartGuidesEnabled: boolean;
+  activeSmartGuides: ActiveSmartGuides | null;
+  stabilizerLevel: StabilizerLevel;
+  pressureSensitivity: PressureSensitivity;
+  pressureCalibration: PressureCalibration | null;
   color: string;
   highlighterColor: string;
   fillColor: string;
@@ -195,6 +206,11 @@ export interface BoardState {
   setPenStyle: (penStyle: PenStyle) => void;
   setPenOnlyMode: (penOnlyMode: boolean) => void;
   setAutoShapeEnabled: (enabled: boolean) => void;
+  setSmartGuidesEnabled: (enabled: boolean) => void;
+  setActiveSmartGuides: (guides: ActiveSmartGuides | null) => void;
+  setStabilizerLevel: (level: StabilizerLevel) => void;
+  setPressureSensitivity: (sensitivity: PressureSensitivity) => void;
+  setPressureCalibration: (calibration: PressureCalibration | null) => void;
   setColor: (color: string) => void;
   setHighlighterColor: (color: string) => void;
   setFillColor: (fillColor: string) => void;

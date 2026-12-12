@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PEN_STABILIZER_CONFIG, StrokeStabilizer } from './strokeStabilizer';
+import {
+  getStabilizerConfigForPenStyle,
+  PEN_STABILIZER_CONFIG,
+  StrokeStabilizer,
+} from './strokeStabilizer';
 
 test('StrokeStabilizer preserves initial point and reduces slow hand jitter', () => {
   const stabilizer = new StrokeStabilizer(PEN_STABILIZER_CONFIG);
@@ -95,4 +99,40 @@ test('StrokeStabilizer smooths real stylus pressure and preserves bypassSpatial 
   assert.equal(p1[1], 20);
   // Light touch (0.05) maps gracefully without collapsing near zero
   assert.ok(p1[2] > 0.45 && p1[2] < 0.75);
+});
+
+test('getStabilizerConfigForPenStyle supports stabilizer levels, highFreqBoost, and flat pressure', () => {
+  const offCfg = getStabilizerConfigForPenStyle('fountain', false, 'off', {
+    pressureSensitivity: 'flat',
+  });
+  assert.equal(offCfg.bypassSpatial, true);
+
+  const lightCfg = getStabilizerConfigForPenStyle('fountain', false, 'light', {
+    highFreqBoost: true,
+  });
+  const strongCfg = getStabilizerConfigForPenStyle('fountain', false, 'strong');
+  assert.ok(lightCfg.minCutoff > strongCfg.minCutoff);
+
+  const stabilizer = new StrokeStabilizer(offCfg);
+  const p0 = stabilizer.process({
+    x: 10,
+    y: 20,
+    pressure: 0.9,
+    pointerType: 'pen',
+    timestampMs: 100,
+    zoom: 1,
+  });
+  const p1 = stabilizer.process({
+    x: 24,
+    y: 20,
+    pressure: 0.15,
+    pointerType: 'pen',
+    timestampMs: 110,
+    zoom: 1,
+  });
+  assert.equal(p0[2], 0.55);
+  assert.equal(p1[0], 24);
+  assert.equal(p1[2], 0.55);
+  const dir = stabilizer.getLastDirection();
+  assert.ok(dir !== null && dir.x > 0.99 && Math.abs(dir.y) < 1e-6);
 });

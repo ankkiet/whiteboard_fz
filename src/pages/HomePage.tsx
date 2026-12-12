@@ -9,6 +9,7 @@ import {
   useScrollReveal,
 } from '../hooks/useHomeScrollState';
 import { isWhiteboardProjectFile } from '../services/googleDriveUtils';
+import { getLocalOnlyBoards } from '../services/localBoardLibrary';
 import { getWebPortalUrl } from '../services/authBridge';
 import { getBoardTemplates } from '../engine/boardTemplates';
 import { useI18n } from '../i18n/useI18n';
@@ -45,7 +46,11 @@ export const HomePage: React.FC<HomePageProps> = ({
   const localTitle = useBoardStore((s) => s.title);
   const localBoardType = useBoardStore((s) => s.boardType);
   const localElementCount = useBoardStore((s) => s.elements.length);
-  const localBoardCount = useBoardStore((s) => s.localBoards.length);
+  const allLocalBoards = useBoardStore((s) => s.localBoards);
+  const localBoardCount = useMemo(
+    () => getLocalOnlyBoards(allLocalBoards).length,
+    [allLocalBoards]
+  );
   const theme = useBoardStore((s) => s.theme);
   const setTheme = useBoardStore((s) => s.setTheme);
   const startNewBoard = useBoardStore((s) => s.startNewBoard);

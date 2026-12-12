@@ -107,6 +107,7 @@ export const createElementsSlice: StateCreator<BoardState, [], [], ElementsSlice
         selectedIds: [],
         editingGroupId: null,
         editingElementId: null,
+        activeSmartGuides: null,
       });
       get().scheduleSave();
     }
@@ -123,6 +124,7 @@ export const createElementsSlice: StateCreator<BoardState, [], [], ElementsSlice
         selectedIds: [],
         editingGroupId: null,
         editingElementId: null,
+        activeSmartGuides: null,
       });
       get().scheduleSave();
     }
@@ -483,7 +485,13 @@ export const createElementsSlice: StateCreator<BoardState, [], [], ElementsSlice
   },
 
   clearBoard: () => {
-    set({ elements: [], selectedIds: [], editingGroupId: null, editingElementId: null });
+    set({
+      elements: [],
+      selectedIds: [],
+      editingGroupId: null,
+      editingElementId: null,
+      activeSmartGuides: null,
+    });
     get().commitHistory();
     get().addToast(tr('Đã xóa toàn bộ nội dung bảng', 'Cleared board contents'), 'info');
   },

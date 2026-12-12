@@ -8,6 +8,7 @@ import {
   findLocalBoardByDriveFileId,
   generateLocalBoardId,
   getLocalBoardPayload,
+  getLocalOnlyBoards,
   listLocalBoards,
   renameLocalBoard,
   saveLocalBoard,
@@ -455,8 +456,9 @@ export const createPersistenceSlice: StateCreator<BoardState, [], [], Persistenc
     if (wasActive) {
       clearScheduledSave();
       boardSessionEpoch += 1;
-      if (nextList.length > 0) {
-        await get().openLocalBoard(nextList[0].id);
+      const remainingLocalOnly = getLocalOnlyBoards(nextList);
+      if (remainingLocalOnly.length > 0) {
+        await get().openLocalBoard(remainingLocalOnly[0].id);
       } else {
         const defaultTitle = tr('Bảng trắng mới', 'Untitled board');
         set({

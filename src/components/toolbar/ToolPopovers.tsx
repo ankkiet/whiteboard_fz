@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useBoardStore } from '../../store/useBoardStore';
 import { DriveSyncStatus } from '../../services/driveSyncUtils';
 import {
@@ -36,11 +36,23 @@ import { PenNibIcon, StrokeWavePreview } from './PenNibIcons';
 import { PaperBackgroundSelector } from '../ui/PaperBackgroundSelector';
 import { useI18n } from '../../i18n/useI18n';
 import {
+  computeCalibrationFromSamples,
+  getTabletTelemetry,
+  PressureSensitivity,
+  recordTabletPointerSample,
+  StabilizerLevel,
+  subscribeTabletTelemetry,
+  TabletTelemetry,
+} from '../../engine/tabletInput';
+import {
+  Activity,
   AlignCenter,
   AlignLeft,
   AlignRight,
   Bold,
   Check,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   Download,
   EyeOff,
@@ -49,11 +61,13 @@ import {
   Italic,
   LayoutGrid,
   Loader2,
+  Magnet,
   Maximize2,
   Moon,
   PenTool,
   Pipette,
   Plus,
+  RotateCcw,
   Sun,
   Trash2,
   ZoomIn,
@@ -104,11 +118,86 @@ export const PenPopover: React.FC<{
   const setStrokeOpacity = useBoardStore((s) => s.setStrokeOpacity);
   const penOnlyMode = useBoardStore((s) => s.penOnlyMode);
   const setPenOnlyMode = useBoardStore((s) => s.setPenOnlyMode);
+  const stabilizerLevel = useBoardStore((s) => s.stabilizerLevel);
+  const setStabilizerLevel = useBoardStore((s) => s.setStabilizerLevel);
+  const pressureSensitivity = useBoardStore((s) => s.pressureSensitivity);
+  const setPressureSensitivity = useBoardStore((s) => s.setPressureSensitivity);
+  const pressureCalibration = useBoardStore((s) => s.pressureCalibration);
+  const setPressureCalibration = useBoardStore((s) => s.setPressureCalibration);
+  const addToast = useBoardStore((s) => s.addToast);
   const isDarkMode = useBoardStore((s) => s.isDarkMode);
 
   const customInputRef = useRef<HTMLInputElement>(null);
+  const [showTabletDiag, setShowTabletDiag] = useState(false);
+  const [telemetry, setTelemetry] = useState<TabletTelemetry>(() => getTabletTelemetry());
+  const calibrationSamplesRef = useRef<number[]>([]);
+  const isCalibratingRef = useRef(false);
+
+  useEffect(() => {
+    if (!showTabletDiag) return;
+    setTelemetry(getTabletTelemetry());
+    return subscribeTabletTelemetry(setTelemetry);
+  }, [showTabletDiag]);
+
   const penStyles = getPenStyles(language);
   const swatches = getPenColorGrid(language);
+
+  const stabilizerOptions: { id: StabilizerLevel; label: string }[] = [
+    { id: 'off', label: t('Tắt', 'Off') },
+    { id: 'light', label: t('Nhẹ', 'Light') },
+    { id: 'medium', label: t('Vừa', 'Medium') },
+    { id: 'strong', label: t('Mạnh', 'Strong') },
+  ];
+
+  const pressureOptions: { id: PressureSensitivity; label: string }[] = [
+    { id: 'soft', label: t('Nhẹ', 'Soft') },
+    { id: 'normal', label: t('Chuẩn', 'Normal') },
+    { id: 'firm', label: t('Mạnh', 'Firm') },
+    { id: 'flat', label: t('Đều', 'Flat') },
+  ];
+
+  const inputSourceLabel =
+    telemetry.pointerType === 'pen'
+      ? t('Bút (Windows Ink)', 'Pen (Windows Ink)')
+      : telemetry.pointerType === 'mouse'
+      ? t('Chuột', 'Mouse')
+      : telemetry.pointerType === 'touch'
+      ? t('Cảm ứng', 'Touch')
+      : t('Chờ tín hiệu', 'Waiting');
+
+  const recordCalibrationEvent = (e: React.PointerEvent<HTMLDivElement>) => {
+    const sampleTs = e.timeStamp || performance.now();
+    recordTabletPointerSample({
+      pointerType: e.pointerType,
+      pressure: e.pointerType === 'pen' ? e.pressure : 0.5,
+      tiltX: e.tiltX,
+      tiltY: e.tiltY,
+      timestampMs: sampleTs,
+    });
+    if (e.pointerType === 'pen' && e.pressure > 0 && e.pressure !== 0.5) {
+      calibrationSamplesRef.current.push(e.pressure);
+    }
+  };
+
+  const finishCalibrationStroke = () => {
+    if (!isCalibratingRef.current) return;
+    isCalibratingRef.current = false;
+    const samples = calibrationSamplesRef.current;
+    calibrationSamplesRef.current = [];
+    const cal = computeCalibrationFromSamples(samples);
+    if (cal) {
+      setPressureCalibration(cal);
+      addToast(t('Đã cân chỉnh dải lực nhấn bút', 'Calibrated pen pressure range'), 'success');
+    } else {
+      addToast(
+        t(
+          'Hãy dùng bút có lực nhấn (bật Windows Ink) để cân chỉnh',
+          'Use a pressure-sensitive stylus (with Windows Ink) to calibrate'
+        ),
+        'info'
+      );
+    }
+  };
 
   return (
     <PopoverFrame widthClass="w-[248px]" label={t('Cài đặt bút vẽ', 'Pen settings')}>
@@ -261,7 +350,7 @@ export const PenPopover: React.FC<{
         </div>
 
         {/* Palm rejection toggle */}
-        <div className="border-t border-black/[0.06] dark:border-white/[0.08] pt-2">
+        <div className="border-t border-black/[0.06] dark:border-white/[0.08] pt-2 space-y-2.5">
           <button
             type="button"
             onClick={() => setPenOnlyMode(!penOnlyMode)}
@@ -278,6 +367,177 @@ export const PenPopover: React.FC<{
             </span>
             {penOnlyMode && <Check className="w-4 h-4" strokeWidth={1.5} />}
           </button>
+
+          {/* Stabilizer level */}
+          <div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+              {t('Chống rung nét', 'Stabilizer')}
+            </div>
+            <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-[#f4f4f5] dark:bg-[#232325]">
+              {stabilizerOptions.map((opt) => {
+                const active = stabilizerLevel === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`stabilizer-level-${opt.id}`}
+                    aria-pressed={active}
+                    onClick={() => setStabilizerLevel(opt.id)}
+                    className={`h-7 rounded-md text-[11px] font-medium transition-colors duration-150 cursor-pointer ${
+                      active
+                        ? 'bg-white dark:bg-[#19191b] text-slate-900 dark:text-slate-100 shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Pressure sensitivity */}
+          <div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+              {t('Lực nhấn bút', 'Pen pressure')}
+            </div>
+            <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-[#f4f4f5] dark:bg-[#232325]">
+              {pressureOptions.map((opt) => {
+                const active = pressureSensitivity === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`pressure-sensitivity-${opt.id}`}
+                    aria-pressed={active}
+                    onClick={() => setPressureSensitivity(opt.id)}
+                    className={`h-7 rounded-md text-[11px] font-medium transition-colors duration-150 cursor-pointer ${
+                      active
+                        ? 'bg-white dark:bg-[#19191b] text-slate-900 dark:text-slate-100 shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                        : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Tablet diagnostic & calibration collapsible */}
+          <div>
+            <button
+              type="button"
+              data-testid="toggle-tablet-diagnostic-button"
+              aria-expanded={showTabletDiag}
+              onClick={() => setShowTabletDiag((v) => !v)}
+              className="w-full h-7 px-2 rounded-lg text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-[#f4f4f5] dark:hover:bg-[#232325] flex items-center justify-between transition-colors duration-150 cursor-pointer"
+            >
+              <span className="flex items-center gap-1.5 min-w-0">
+                <Activity className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
+                <span className="truncate">
+                  {t('Kiểm tra & cân chỉnh bảng vẽ', 'Tablet test & calibrate')}
+                </span>
+              </span>
+              {showTabletDiag ? (
+                <ChevronUp className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" strokeWidth={1.5} />
+              )}
+            </button>
+
+            {showTabletDiag && (
+              <div className="mt-1.5 p-2 rounded-lg bg-[#f4f4f5] dark:bg-[#232325] space-y-2 text-[11px]">
+                <div className="flex items-center justify-between gap-1 text-slate-600 dark:text-slate-300">
+                  <span className="truncate">
+                    {t('Đầu vào:', 'Input:')}{' '}
+                    <strong className="font-medium text-slate-800 dark:text-slate-100">
+                      {inputSourceLabel}
+                    </strong>
+                  </span>
+                  <span className="font-mono tabular-nums text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
+                    {telemetry.estimatedHz > 0 ? `${telemetry.estimatedHz} Hz` : '-- Hz'}
+                  </span>
+                </div>
+
+                {/* Live pressure bar */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                    <span>{t('Lực nhấn hiện tại', 'Live pressure')}</span>
+                    <span className="font-mono tabular-nums">
+                      {Math.round(telemetry.lastPressure * 100)}%
+                      {telemetry.hasTilt
+                        ? ` · ${Math.round(telemetry.tiltX)}°/${Math.round(telemetry.tiltY)}°`
+                        : ''}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#1d5fbf] dark:bg-[#669df6] transition-[width] duration-75"
+                      style={{ width: `${Math.round(telemetry.lastPressure * 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                {telemetry.pointerType === 'pen' && !telemetry.hasRealPressure && (
+                  <div className="text-[10px] leading-snug text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200/70 dark:border-amber-800/60 rounded-md px-2 py-1">
+                    {t(
+                      'Chưa nhận lực nhấn thật — hãy bật Windows Ink trong driver bảng vẽ.',
+                      'No real pressure detected — enable Windows Ink in your tablet driver.'
+                    )}
+                  </div>
+                )}
+
+                {/* Calibration pad */}
+                <div
+                  data-testid="tablet-calibration-pad"
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    isCalibratingRef.current = true;
+                    calibrationSamplesRef.current = [];
+                    recordCalibrationEvent(e);
+                  }}
+                  onPointerMove={(e) => {
+                    if (!isCalibratingRef.current) return;
+                    recordCalibrationEvent(e);
+                  }}
+                  onPointerUp={(e) => {
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                    finishCalibrationStroke();
+                  }}
+                  onPointerCancel={() => {
+                    finishCalibrationStroke();
+                  }}
+                  className="h-14 w-full rounded-md border border-dashed border-slate-300 dark:border-slate-600 bg-white/80 dark:bg-[#19191b]/80 flex items-center justify-center text-center px-2 text-[10px] text-slate-500 dark:text-slate-400 touch-none cursor-crosshair select-none"
+                >
+                  {t(
+                    'Kéo bút từ nhẹ đến mạnh vào ô này để cân chỉnh',
+                    'Stroke light to firm here to calibrate'
+                  )}
+                </div>
+
+                {pressureCalibration && (
+                  <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-300">
+                    <span className="font-mono tabular-nums">
+                      {t('Dải chuẩn:', 'Calibrated:')}{' '}
+                      {Math.round(pressureCalibration.min * 100)}%–
+                      {Math.round(pressureCalibration.max * 100)}%
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPressureCalibration(null)}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
+                      <span>{t('Đặt lại', 'Reset')}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </PopoverFrame>
@@ -970,7 +1230,7 @@ export const InsertPopover: React.FC<{
           className="w-full h-9 px-2.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-[#f4f4f5] dark:hover:bg-[#232325] flex items-center gap-2 transition-colors duration-150 cursor-pointer"
         >
           <FunctionSquare className="w-4 h-4 text-slate-500 dark:text-slate-400" strokeWidth={1.5} />
-          <span>{t('Công thức toán KaTeX', 'KaTeX math formula')}</span>
+          <span>{t('Công thức toán LaTeX', 'LaTeX math formula')}</span>
         </button>
 
         <button
@@ -1001,6 +1261,9 @@ export const BoardSettingsPopover: React.FC<{
   const setBoardPattern = useBoardStore((s) => s.setBoardPattern);
   const notebookPaperSize = useBoardStore((s) => s.notebookPaperSize);
   const setNotebookPaperSize = useBoardStore((s) => s.setNotebookPaperSize);
+  const smartGuidesEnabled = useBoardStore((s) => s.smartGuidesEnabled);
+  const setSmartGuidesEnabled = useBoardStore((s) => s.setSmartGuidesEnabled);
+  const addToast = useBoardStore((s) => s.addToast);
   const elementCount = useBoardStore((s) => s.elements.length);
   const clearBoard = useBoardStore((s) => s.clearBoard);
 
@@ -1089,6 +1352,48 @@ export const BoardSettingsPopover: React.FC<{
         {/* Paper background color */}
         <div className="border-t border-black/[0.06] dark:border-white/[0.08] pt-2.5">
           <PaperBackgroundSelector />
+        </div>
+
+        {/* Smart guides toggle */}
+        <div className="border-t border-black/[0.06] dark:border-white/[0.08] pt-2.5">
+          <button
+            type="button"
+            data-testid="toggle-smart-guides-button"
+            aria-pressed={smartGuidesEnabled}
+            onClick={() => {
+              const next = !smartGuidesEnabled;
+              setSmartGuidesEnabled(next);
+              addToast(
+                next
+                  ? t('Đã bật đường căn chỉnh thông minh', 'Smart guides enabled')
+                  : t('Đã tắt đường căn chỉnh thông minh', 'Smart guides disabled'),
+                'info'
+              );
+            }}
+            title={t(
+              'Tự bắt dính lề, tâm và khoảng cách đều khi kéo vật thể (giữ Alt để tạm tắt)',
+              'Snap to edges, centers, and equal spacing while dragging (hold Alt to bypass)'
+            )}
+            className={`w-full h-8 px-2.5 rounded-lg text-xs font-medium flex items-center justify-between transition-colors duration-150 cursor-pointer ${
+              smartGuidesEnabled
+                ? 'bg-[#1d5fbf]/10 text-[#1d5fbf] border border-[#1d5fbf]/25 dark:bg-[#2a6fd1]/20 dark:text-[#669df6] dark:border-[#669df6]/30'
+                : 'bg-[#f4f4f5] dark:bg-[#232325] text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700'
+            }`}
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Magnet className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+              <span className="truncate">{t('Đường căn chỉnh thông minh', 'Smart guides')}</span>
+            </span>
+            <span
+              className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${
+                smartGuidesEnabled
+                  ? 'bg-[#1d5fbf] text-white dark:bg-[#2a6fd1]'
+                  : 'bg-black/[0.06] dark:bg-white/[0.08] text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {smartGuidesEnabled ? t('Bật', 'On') : t('Tắt', 'Off')}
+            </span>
+          </button>
         </div>
 
         {/* Theme & Language */}

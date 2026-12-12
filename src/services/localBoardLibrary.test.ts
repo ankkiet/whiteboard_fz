@@ -5,6 +5,8 @@ import {
   filterAndSortLocalBoards,
   findLocalBoardByDriveFileId,
   formatLocalBoardTime,
+  getLocalOnlyBoards,
+  isDriveLinkedLocalBoard,
   normalizeLocalBoardMeta,
   removeLocalBoardMeta,
   shouldPersistBoardToLibrary,
@@ -195,5 +197,37 @@ describe('localBoardLibrary — multi-board offline index helpers', () => {
     assert.equal(findLocalBoardByDriveFileId(list, 'drive_abc')?.id, 'local_drive_1');
     assert.equal(findLocalBoardByDriveFileId(list, 'missing_id'), undefined);
     assert.equal(findLocalBoardByDriveFileId(list, null), undefined);
+  });
+
+  it('identifies Drive-linked boards and filters them out from local-only library list', () => {
+    assert.equal(isDriveLinkedLocalBoard({ driveFileId: 'drive_123' }), true);
+    assert.equal(isDriveLinkedLocalBoard({ driveFileId: '  drive_123  ' }), true);
+    assert.equal(isDriveLinkedLocalBoard({ driveFileId: undefined }), false);
+    assert.equal(isDriveLinkedLocalBoard({ driveFileId: null }), false);
+    assert.equal(isDriveLinkedLocalBoard({ driveFileId: '' }), false);
+    assert.equal(isDriveLinkedLocalBoard({ driveFileId: '   ' }), false);
+
+    const driveBoard1 = normalizeLocalBoardMeta({
+      id: 'local_drive_1',
+      title: 'Bảng Drive 1',
+      elementCount: 4,
+      driveFileId: 'drive_1',
+    })!;
+    const driveBoard2 = normalizeLocalBoardMeta({
+      id: 'local_drive_2',
+      title: 'Bảng Drive 2',
+      elementCount: 8,
+      driveFileId: 'drive_2',
+    })!;
+    const unlinkedBlankDriveId = { ...sampleBoards[1], driveFileId: '   ' };
+    const input = [driveBoard1, sampleBoards[0], driveBoard2, unlinkedBlankDriveId, sampleBoards[2]];
+    const snapshot = [...input];
+
+    const localOnly = getLocalOnlyBoards(input);
+    assert.deepEqual(
+      localOnly.map((b) => b.id),
+      ['local_1', 'local_2', 'local_3']
+    );
+    assert.deepEqual(input, snapshot);
   });
 });

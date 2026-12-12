@@ -77,7 +77,7 @@ declare global {
   }
 }
 
-export const LATEST_DESKTOP_VERSION_FALLBACK = 'v_fz.1.2.14.4';
+export const LATEST_DESKTOP_VERSION_FALLBACK = 'v_fz.1.2.14.5';
 export const DESKTOP_APP_DOWNLOADED_EVENT = 'bttm:desktop-app-downloaded';
 
 const DESKTOP_APP_DOWNLOADED_KEY = 'bttm_desktop_app_downloaded_v1';

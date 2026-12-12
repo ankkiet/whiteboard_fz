@@ -1,4 +1,10 @@
 import { PenStyle } from '../types/board';
+import {
+  mapStylusPressure,
+  PressureCalibration,
+  PressureSensitivity,
+  StabilizerLevel,
+} from './tabletInput';
 
 export interface StabilizerConfig {
   /** Minimum cutoff frequency (Hz) when moving slowly; higher = less smoothing */
@@ -9,6 +15,10 @@ export interface StabilizerConfig {
   dCutoff: number;
   /** Whether to bypass spatial filtering (e.g., when snapping to ruler edge) */
   bypassSpatial?: boolean;
+  /** Pressure sensitivity curve override */
+  pressureSensitivity?: PressureSensitivity;
+  /** Optional calibrated pressure range */
+  pressureCalibration?: PressureCalibration | null;
 }
 
 export interface RawPointerSample {
@@ -34,21 +44,68 @@ export const HIGHLIGHTER_STABILIZER_CONFIG: StabilizerConfig = {
 
 export function getStabilizerConfigForPenStyle(
   penStyle?: PenStyle,
-  isHighlighter = false
-): StabilizerConfig {
-  if (isHighlighter) return HIGHLIGHTER_STABILIZER_CONFIG;
-  switch (penStyle) {
-    case 'ballpoint':
-    case 'pencil':
-      return { minCutoff: 3.1, beta: 0.052, dCutoff: 1.0 };
-    case 'marker':
-      return { minCutoff: 2.3, beta: 0.042, dCutoff: 1.0 };
-    case 'brush':
-      return { minCutoff: 1.9, beta: 0.035, dCutoff: 1.0 };
-    case 'fountain':
-    default:
-      return PEN_STABILIZER_CONFIG;
+  isHighlighter = false,
+  level: StabilizerLevel = 'medium',
+  options?: {
+    highFreqBoost?: boolean;
+    pressureSensitivity?: PressureSensitivity;
+    pressureCalibration?: PressureCalibration | null;
   }
+): StabilizerConfig {
+  let base: StabilizerConfig;
+  if (isHighlighter) {
+    base = { ...HIGHLIGHTER_STABILIZER_CONFIG };
+  } else {
+    switch (penStyle) {
+      case 'ballpoint':
+      case 'pencil':
+        base = { minCutoff: 3.1, beta: 0.052, dCutoff: 1.0 };
+        break;
+      case 'marker':
+        base = { minCutoff: 2.3, beta: 0.042, dCutoff: 1.0 };
+        break;
+      case 'brush':
+        base = { minCutoff: 1.9, beta: 0.035, dCutoff: 1.0 };
+        break;
+      case 'fountain':
+      default:
+        base = { ...PEN_STABILIZER_CONFIG };
+        break;
+    }
+  }
+
+  let adjusted: StabilizerConfig = base;
+  if (level === 'off') {
+    adjusted = { ...base, bypassSpatial: true };
+  } else if (level === 'light') {
+    adjusted = {
+      ...base,
+      minCutoff: base.minCutoff * 1.9,
+      beta: base.beta * 1.6,
+    };
+  } else if (level === 'strong') {
+    adjusted = {
+      ...base,
+      minCutoff: base.minCutoff * 0.55,
+      beta: base.beta * 0.65,
+    };
+  }
+
+  if (options?.highFreqBoost && level !== 'off') {
+    adjusted = {
+      ...adjusted,
+      minCutoff: adjusted.minCutoff * 1.2,
+    };
+  }
+
+  if (options?.pressureSensitivity !== undefined) {
+    adjusted.pressureSensitivity = options.pressureSensitivity;
+  }
+  if (options?.pressureCalibration !== undefined) {
+    adjusted.pressureCalibration = options.pressureCalibration;
+  }
+
+  return adjusted;
 }
 
 function computeAlpha(cutoffHz: number, dtSec: number): number {
@@ -139,9 +196,14 @@ export class StrokeStabilizer {
     this.config = { ...this.config, ...patch };
   }
 
+  getLastDirection(): { x: number; y: number } | null {
+    return this.hasPrevDir ? { x: this.prevDirX, y: this.prevDirY } : null;
+  }
+
   process(sample: RawPointerSample): [number, number, number] {
     const { x, y, pressure, pointerType, timestampMs } = sample;
     const zoom = Math.max(sample.zoom, 0.05);
+    const sensitivity = this.config.pressureSensitivity ?? 'normal';
 
     if (!this.xFilter.hasValue()) {
       this.xFilter.reset(x);
@@ -152,10 +214,19 @@ export class StrokeStabilizer {
       this.lastRawX = x;
       this.lastRawY = y;
 
+      if (sensitivity === 'flat') {
+        this.smoothedPressure = 0.55;
+        return [x, y, 0.55];
+      }
+
       const isRealPen = pointerType === 'pen' && pressure > 0 && pressure !== 0.5;
       if (isRealPen) {
         this.hasRealPenPressure = true;
-        this.smoothedPressure = mapSoftPenPressure(pressure);
+        this.smoothedPressure = mapStylusPressure(
+          pressure,
+          sensitivity,
+          this.config.pressureCalibration
+        );
       } else {
         // Gentle initial contact pressure for mouse/touch so stroke entry isn't bloated
         this.smoothedPressure = 0.52;
@@ -222,12 +293,21 @@ export class StrokeStabilizer {
   }
 
   private computePressure(rawPressure: number, pointerType: string): number {
+    const sensitivity = this.config.pressureSensitivity ?? 'normal';
+    if (sensitivity === 'flat') {
+      this.smoothedPressure = 0.55;
+      return 0.55;
+    }
+
     if (pointerType === 'pen') {
       if (rawPressure > 0 && rawPressure !== 0.5) {
         this.hasRealPenPressure = true;
       }
       if (this.hasRealPenPressure) {
-        const mapped = rawPressure > 0 ? mapSoftPenPressure(rawPressure) : this.smoothedPressure;
+        const mapped =
+          rawPressure > 0
+            ? mapStylusPressure(rawPressure, sensitivity, this.config.pressureCalibration)
+            : this.smoothedPressure;
         this.smoothedPressure = 0.48 * mapped + 0.52 * this.smoothedPressure;
         return this.smoothedPressure;
       }
@@ -240,15 +320,4 @@ export class StrokeStabilizer {
     this.smoothedPressure = 0.28 * targetPressure + 0.72 * this.smoothedPressure;
     return this.smoothedPressure;
   }
-}
-
-/**
- * Ergonomic pen pressure response curve:
- * Light contact (0.01..0.15) still produces solid, clearly visible ink (~0.24..0.42)
- * without forcing the user to press hard on the tablet/screen.
- */
-function mapSoftPenPressure(p: number): number {
-  if (!Number.isFinite(p)) return 0.5;
-  const clamped = Math.max(0, Math.min(1, p));
-  return 0.22 + 0.78 * Math.pow(clamped, 0.72);
 }
